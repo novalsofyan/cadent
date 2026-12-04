@@ -4,6 +4,7 @@ services:
     runtime: go
     buildCommand: npm ci && npm run build && go build -o app .
     startCommand: ./app
+    preDeployCommand: ./app migrate --force
     envVars:
       - key: APP_NAME
         value: Cadent
