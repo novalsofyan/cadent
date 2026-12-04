@@ -18,6 +18,7 @@ import {
 } from '../components/Icons';
 import { Avatar, Badge, cn } from '../components/ui';
 import { timeAgo } from '../lib/format';
+import { markAllNotificationsRead, markNotificationRead } from '../lib/notifications';
 import type { Notification, SharedProps } from '../types';
 
 const navigation = [
@@ -59,6 +60,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <p className="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">Organisasi</p>
                         <Link
                             href="/organizations"
+                            prefetch="hover"
                             className="text-[11px] font-semibold text-emerald-600 transition hover:text-emerald-500"
                         >
                             Kelola
@@ -125,6 +127,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             {auth.user && (
                                 <Link
                                     href="/settings"
+                                    prefetch="hover"
                                     aria-label="Pengaturan akun"
                                     className="rounded-full transition hover:opacity-80"
                                 >
@@ -152,6 +155,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             <Link
                                 key={item.href}
                                 href={item.href}
+                                prefetch={['mount', 'hover']}
                                 className={cn(
                                     'flex flex-1 flex-col items-center gap-1 px-1 pt-2.5 pb-2 text-[10px] font-semibold transition',
                                     active ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600',
@@ -177,7 +181,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
 function Brand() {
     return (
-        <Link href="/boards" className="flex items-center gap-3 px-4 py-4">
+        <Link href="/boards" prefetch={['mount', 'hover']} className="flex items-center gap-3 px-4 py-4">
             <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
                 <IconLogo className="size-5" />
             </span>
@@ -203,6 +207,7 @@ function SidebarLink({
     return (
         <Link
             href={href}
+            prefetch={['mount', 'hover']}
             className={cn(
                 'group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition duration-150',
                 active
@@ -268,14 +273,13 @@ function NotificationBell() {
                     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                         <p className="text-sm font-semibold text-slate-900">Notifikasi</p>
                         {notifications.unread > 0 && (
-                            <Link
-                                href="/notifications/read-all"
-                                method="post"
-                                as="button"
+                            <button
+                                type="button"
+                                onClick={markAllNotificationsRead}
                                 className="text-xs font-semibold text-emerald-600 transition hover:text-emerald-500"
                             >
                                 Tandai semua dibaca
-                            </Link>
+                            </button>
                         )}
                     </div>
 
@@ -298,6 +302,7 @@ function NotificationBell() {
 
                     <Link
                         href="/notifications"
+                        prefetch="hover"
                         className="block border-t border-slate-100 px-4 py-3 text-center text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
                         onClick={() => setOpen(false)}
                     >
@@ -313,11 +318,12 @@ function NotificationRow({ notification, onOpen }: { notification: Notification;
     const unread = notification.read_at === null;
 
     return (
-        <Link
-            href={`/notifications/${notification.id}`}
-            method="patch"
-            as="button"
-            onClick={onOpen}
+        <button
+            type="button"
+            onClick={() => {
+                onOpen();
+                markNotificationRead(notification);
+            }}
             className={cn(
                 'flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50',
                 unread && 'bg-emerald-50/40',
@@ -338,7 +344,7 @@ function NotificationRow({ notification, onOpen }: { notification: Notification;
                     {timeAgo(notification.created_at)}
                 </span>
             </span>
-        </Link>
+        </button>
     );
 }
 

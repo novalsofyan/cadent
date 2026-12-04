@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -14,20 +14,18 @@ import {
 } from '../../components/Icons';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner, cn, useConfirm } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { temporaryID } from '../../lib/board';
 import { avatarClass, formatDate, initials } from '../../lib/format';
-import type { BoardSummary, Organization, OrganizationInvitation } from '../../types';
+import type { BoardSummary, Organization, OrganizationInvitation, SharedProps } from '../../types';
 
-export default function Show({
-    organization,
-    boards,
-    invitations,
-    isOwner,
-}: {
+type ShowProps = {
     organization: Organization;
     boards: BoardSummary[];
     invitations: OrganizationInvitation[];
     isOwner: boolean;
-}) {
+};
+
+export default function Show({ organization, boards, invitations, isOwner }: ShowProps) {
     const [createBoardOpen, setCreateBoardOpen] = useState(false);
     const { confirm, dialog } = useConfirm();
 
@@ -42,7 +40,11 @@ export default function Show({
     }
 
     function revoke(invitation: OrganizationInvitation) {
-        router.delete(`/organizations/${organization.id}/invitations/${invitation.id}`, { preserveScroll: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                invitations: props.invitations.filter((item) => item.id !== invitation.id),
+            }))
+            .delete(`/organizations/${organization.id}/invitations/${invitation.id}`, { preserveScroll: true });
     }
 
     return (
@@ -52,6 +54,7 @@ export default function Show({
 
             <Link
                 href="/organizations"
+                prefetch="mount"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-900"
             >
                 <IconArrowLeft className="size-4" />
@@ -122,6 +125,7 @@ export default function Show({
                                 <Link
                                     key={board.id}
                                     href={`/boards/${board.id}`}
+                                    prefetch="hover"
                                     className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150 hover:border-emerald-300"
                                 >
                                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
@@ -235,7 +239,15 @@ function OrganizationName({ organization }: { organization: Organization }) {
             return;
         }
 
-        router.patch(`/organizations/${organization.id}`, { name: trimmed }, { preserveScroll: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                organization: { ...props.organization, name: trimmed },
+            }))
+            .patch(
+                `/organizations/${organization.id}`,
+                { name: trimmed },
+                { preserveScroll: true, onError: () => setName(organization.name) },
+            );
     }
 
     return (
@@ -294,14 +306,32 @@ function CreateBoardModal({
     organization: Organization;
     onClose: () => void;
 }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { auth } = usePage<SharedProps>().props;
+    const form = useForm({
         name: '',
         organization_id: organization.id,
     });
+    const { data, setData, processing, errors, reset } = form;
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        post('/boards', {
+
+        const name = data.name.trim();
+        if (name !== '' && auth.user) {
+            const board: BoardSummary = {
+                id: temporaryID(),
+                user_id: auth.user.id,
+                organization_id: organization.id,
+                name,
+                created_at: new Date().toISOString(),
+                organization,
+                columns_count: 3,
+            };
+
+            form.optimistic<ShowProps>((props) => ({ boards: [...props.boards, board] }));
+        }
+
+        form.post('/boards', {
             preserveScroll: true,
             onSuccess: () => {
                 reset();

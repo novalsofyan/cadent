@@ -1,15 +1,18 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 
 import { IconBell, IconCheck } from '../../components/Icons';
 import { EmptyState, cn } from '../../components/ui';
 import AppLayout, { NotificationIcon } from '../../layouts/AppLayout';
 import { timeAgo } from '../../lib/format';
+import { markAllNotificationsRead, markNotificationRead } from '../../lib/notifications';
 import type { Notification, SharedProps } from '../../types';
 
-export default function Index({ notifications, unread }: { notifications: Notification[]; unread: number }) {
+type IndexProps = { items: Notification[]; unread: number };
+
+export default function Index({ items, unread }: IndexProps) {
     const { notifications: summary } = usePage<SharedProps>().props;
-    const unreadItems = notifications.filter((notification) => notification.read_at === null);
-    const readItems = notifications.filter((notification) => notification.read_at !== null);
+    const unreadItems = items.filter((notification) => notification.read_at === null);
+    const readItems = items.filter((notification) => notification.read_at !== null);
 
     return (
         <AppLayout>
@@ -32,19 +35,18 @@ export default function Index({ notifications, unread }: { notifications: Notifi
                 </div>
 
                 {unread > 0 && (
-                    <Link
-                        href="/notifications/read-all"
-                        method="post"
-                        as="button"
+                    <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
                         className="inline-flex shrink-0 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                     >
                         <IconCheck className="size-4" />
                         Tandai semua dibaca
-                    </Link>
+                    </button>
                 )}
             </div>
 
-            {notifications.length === 0 ? (
+            {items.length === 0 ? (
                 <div className="mt-6">
                     <EmptyState
                         icon={<IconBell className="size-6" />}
@@ -89,10 +91,9 @@ function NotificationItem({ notification }: { notification: Notification }) {
     const unread = notification.read_at === null;
 
     return (
-        <Link
-            href={`/notifications/${notification.id}`}
-            method="patch"
-            as="button"
+        <button
+            type="button"
+            onClick={() => markNotificationRead(notification)}
             className={cn(
                 'flex w-full items-start gap-3 rounded-lg border bg-white p-2.5 text-left transition duration-150 hover:border-emerald-300 sm:items-center',
                 unread ? 'border-emerald-100' : 'border-slate-200/80 opacity-90',
@@ -117,6 +118,6 @@ function NotificationItem({ notification }: { notification: Notification }) {
                     {timeAgo(notification.created_at)}
                 </span>
             </span>
-        </Link>
+        </button>
     );
 }

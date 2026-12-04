@@ -38,6 +38,16 @@ export default function Edit() {
 
     function submitProfile(event: FormEvent) {
         event.preventDefault();
+
+        const name = profileForm.data.name.trim();
+        if (name !== '') {
+            profileForm.optimistic<SharedProps>((props) => ({
+                auth: {
+                    user: props.auth.user ? { ...props.auth.user, name } : null,
+                },
+            }));
+        }
+
         profileForm.patch('/settings/profile', { preserveScroll: true });
     }
 
