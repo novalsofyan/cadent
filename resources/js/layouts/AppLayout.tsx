@@ -35,7 +35,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const path = page.url.split('?')[0];
 
     return (
-        <div className="relative min-h-screen bg-[#f6f7fb] text-slate-900">
+        <div className="relative flex h-dvh flex-col overflow-hidden bg-[#f6f7fb] text-slate-900 lg:block lg:h-auto lg:min-h-screen lg:overflow-visible">
             <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
                 <Brand />
 
@@ -108,8 +108,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </aside>
 
-            <div className="relative lg:pl-60">
-                <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+            <div className="relative flex min-h-0 flex-1 flex-col lg:block lg:pl-60">
+                <header className="sticky top-0 z-20 shrink-0 border-b border-slate-200 bg-white">
                     <div className="mx-auto flex h-12 w-full max-w-7xl items-center gap-3 px-4 sm:px-5 lg:h-14">
                         <Link href="/boards" className="flex items-center gap-2 lg:hidden">
                             <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
@@ -138,7 +138,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     </div>
                 </header>
 
-                <main className="mx-auto w-full max-w-7xl px-4 pt-3 pb-20 sm:px-5 lg:pt-4 lg:pb-6">
+                <main className="thin-scrollbar mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-3 pb-24 sm:px-5 lg:overflow-visible lg:pt-4 lg:pb-6">
                     <FlashBanner message={status} />
                     <ErrorBanner message={errors ? Object.values(errors)[0] : null} />
                     {children}

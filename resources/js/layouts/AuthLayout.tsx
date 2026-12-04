@@ -20,8 +20,8 @@ export default function AuthLayout({
     children: ReactNode;
 }) {
     return (
-        <div className="relative min-h-screen overflow-hidden bg-[#f6f7fb] text-slate-900">
-            <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-2 lg:gap-16">
+        <div className="relative h-dvh overflow-x-hidden overflow-y-auto bg-[#f6f7fb] text-slate-900 lg:h-auto lg:min-h-screen lg:overflow-visible">
+            <div className="relative mx-auto grid min-h-full w-full max-w-6xl items-center gap-10 px-5 py-6 sm:px-8 lg:min-h-screen lg:grid-cols-2 lg:gap-16 lg:py-10">
                 <section className="hidden lg:block">
                     <Link href="/" className="inline-flex items-center gap-3">
                         <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
