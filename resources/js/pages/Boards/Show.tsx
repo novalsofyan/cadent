@@ -1,0 +1,1052 @@
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import type { DragEvent, FormEvent, MouseEvent } from 'react';
+
+import {
+    IconAlert,
+    IconArrowLeft,
+    IconBuilding,
+    IconCalendar,
+    IconCheck,
+    IconCheckCircle,
+    IconCircle,
+    IconGrip,
+    IconLock,
+    IconMessage,
+    IconPlus,
+    IconSend,
+    IconTrash,
+    IconX,
+} from '../../components/Icons';
+import {
+    Avatar,
+    AvatarStack,
+    Badge,
+    Button,
+    Field,
+    Input,
+    Modal,
+    ProgressBar,
+    Select,
+    Spinner,
+    Textarea,
+    cn,
+    useConfirm,
+} from '../../components/ui';
+import AppLayout from '../../layouts/AppLayout';
+import { daysUntil, dueMeta, formatDate, timeAgo } from '../../lib/format';
+import type { Board, BoardColumn, Card, SharedProps, User } from '../../types';
+
+export default function Show({ board, members }: { board: Board; members: User[] }) {
+    const page = usePage<SharedProps>();
+    const [draggingId, setDraggingId] = useState<number | null>(null);
+    const [activeCardId, setActiveCardId] = useState<number | null>(() => cardIdFromUrl(page.url));
+    const { confirm, dialog } = useConfirm();
+
+    const cards = board.columns.flatMap((column) => column.cards);
+    const completed = cards.filter((card) => card.completed_at !== null).length;
+    const overdue = cards.filter((card) => !card.completed_at && card.due_date && daysUntil(card.due_date) < 0).length;
+
+    const activeCard = activeCardId === null ? null : (cards.find((card) => card.id === activeCardId) ?? null);
+
+    function moveCard(cardId: number, columnId: number, position: number) {
+        router.patch(
+            `/cards/${cardId}/move`,
+            { column_id: columnId, position },
+            { preserveScroll: true, preserveState: true },
+        );
+    }
+
+    async function destroyBoard() {
+        const confirmed = await confirm(
+            `Papan "${board.name}" beserta semua kolom, tugas, dan komentarnya akan dihapus.`,
+            {
+                title: 'Hapus papan?',
+            },
+        );
+        if (!confirmed) return;
+
+        router.delete(`/boards/${board.id}`);
+    }
+
+    async function destroyColumn(column: BoardColumn) {
+        const confirmed = await confirm(
+            `Kolom "${column.name}" dan ${column.cards.length} tugas di dalamnya akan dihapus.`,
+            {
+                title: 'Hapus kolom?',
+            },
+        );
+        if (!confirmed) return;
+
+        router.delete(`/columns/${column.id}`, { preserveScroll: true, preserveState: true });
+    }
+
+    return (
+        <AppLayout>
+            <Head title={board.name} />
+            {dialog}
+
+            <Link
+                href="/boards"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+            >
+                <IconArrowLeft className="size-4" />
+                Semua papan
+            </Link>
+
+            <div className="mt-1.5 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <BoardTitle board={board} />
+                        {board.organization ? (
+                            <Link href={`/organizations/${board.organization.id}`}>
+                                <Badge tone="violet">
+                                    <IconBuilding className="size-3" />
+                                    {board.organization.name}
+                                </Badge>
+                            </Link>
+                        ) : (
+                            <Badge tone="slate">Pribadi</Badge>
+                        )}
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-slate-500">
+                        <span className="flex items-center gap-2">
+                            <AvatarStack users={members} />
+                            {members.length} anggota
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                            <IconCheckCircle className="size-4 text-emerald-500" />
+                            {completed} dari {cards.length} tugas selesai
+                        </span>
+                        {overdue > 0 && (
+                            <span className="flex items-center gap-1.5 text-rose-600">
+                                <IconAlert className="size-4" />
+                                {overdue} terlambat
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                    <Button variant="secondary" onClick={() => void destroyBoard()}>
+                        <IconTrash className="size-4" />
+                        Hapus papan
+                    </Button>
+                </div>
+            </div>
+
+            <div className="mt-2 max-w-md">
+                <ProgressBar value={completed} total={cards.length} />
+            </div>
+
+            <div className="thin-scrollbar -mx-4 mt-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+                <div className="flex snap-x snap-mandatory items-start gap-4">
+                    {board.columns.map((column) => (
+                        <ColumnView
+                            key={column.id}
+                            column={column}
+                            draggingId={draggingId}
+                            onDragStart={setDraggingId}
+                            onDragEnd={() => setDraggingId(null)}
+                            onDrop={(position) => {
+                                if (draggingId !== null) moveCard(draggingId, column.id, position);
+                                setDraggingId(null);
+                            }}
+                            onOpenCard={setActiveCardId}
+                            onDestroy={() => void destroyColumn(column)}
+                        />
+                    ))}
+
+                    <AddColumn boardId={board.id} />
+                </div>
+            </div>
+
+            {activeCard && (
+                <CardDialog
+                    key={activeCard.id}
+                    card={activeCard}
+                    members={members}
+                    columns={board.columns}
+                    onClose={() => setActiveCardId(null)}
+                />
+            )}
+        </AppLayout>
+    );
+}
+
+function cardIdFromUrl(url: string): number | null {
+    const query = url.split('?')[1];
+    if (!query) return null;
+
+    const value = new URLSearchParams(query).get('card');
+    if (!value) return null;
+
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function BoardTitle({ board }: { board: Board }) {
+    const [name, setName] = useState(board.name);
+
+    function save() {
+        const trimmed = name.trim();
+        if (trimmed === '' || trimmed === board.name) {
+            setName(board.name);
+            return;
+        }
+
+        router.patch(`/boards/${board.id}`, { name: trimmed }, { preserveScroll: true });
+    }
+
+    return (
+        <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={save}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+            aria-label="Nama papan"
+            className="min-w-0 max-w-full rounded-xl border border-transparent bg-transparent px-1.5 py-0.5 text-2xl font-bold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-emerald-300 focus:ring-4 focus:ring-emerald-500/10 focus:outline-none sm:text-3xl"
+        />
+    );
+}
+
+const columnAccent = ['bg-emerald-400', 'bg-amber-400', 'bg-sky-400', 'bg-emerald-400', 'bg-violet-400', 'bg-rose-400'];
+
+function ColumnView({
+    column,
+    draggingId,
+    onDragStart,
+    onDragEnd,
+    onDrop,
+    onOpenCard,
+    onDestroy,
+}: {
+    column: BoardColumn;
+    draggingId: number | null;
+    onDragStart: (cardId: number) => void;
+    onDragEnd: () => void;
+    onDrop: (position: number) => void;
+    onOpenCard: (cardId: number) => void;
+    onDestroy: () => void;
+}) {
+    const isTarget = draggingId !== null && !column.cards.some((card) => card.id === draggingId);
+
+    function drop(event: DragEvent) {
+        event.preventDefault();
+        onDrop(column.cards.length);
+    }
+
+    return (
+        <section
+            onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+            }}
+            onDrop={drop}
+            className={cn(
+                'flex w-[85vw] max-w-sm shrink-0 snap-start flex-col rounded-xl border border-slate-200 bg-slate-100 p-3 transition sm:w-80',
+                isTarget && 'border-emerald-300 bg-emerald-50/60 ring-2 ring-emerald-300/40',
+            )}
+        >
+            <header className="flex items-center gap-2 px-1">
+                <span
+                    className={cn('size-2 shrink-0 rounded-full', columnAccent[column.position % columnAccent.length])}
+                />
+                <ColumnName column={column} />
+                <span className="flex size-6 items-center justify-center rounded-lg bg-white/80 text-[11px] font-bold text-slate-500">
+                    {column.cards.length}
+                </span>
+                <button
+                    type="button"
+                    onClick={onDestroy}
+                    aria-label={`Hapus kolom ${column.name}`}
+                    className="flex size-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-rose-600"
+                >
+                    <IconX className="size-4" />
+                </button>
+            </header>
+
+            <div className="mt-3 flex flex-col gap-2">
+                {column.cards.map((card, index) => (
+                    <CardItem
+                        key={card.id}
+                        card={card}
+                        dragging={draggingId === card.id}
+                        onDragStart={onDragStart}
+                        onDragEnd={onDragEnd}
+                        onDropPosition={() => onDrop(index)}
+                        onOpen={() => onOpenCard(card.id)}
+                    />
+                ))}
+
+                {column.cards.length === 0 && (
+                    <div className="rounded-xl border border-dashed border-slate-300/80 px-3 py-6 text-center text-xs text-slate-400">
+                        Tarik tugas ke sini
+                    </div>
+                )}
+            </div>
+
+            <AddCard columnId={column.id} />
+        </section>
+    );
+}
+
+function ColumnName({ column }: { column: BoardColumn }) {
+    const [name, setName] = useState(column.name);
+
+    function save() {
+        const trimmed = name.trim();
+        if (trimmed === '' || trimmed === column.name) {
+            setName(column.name);
+            return;
+        }
+
+        router.patch(`/columns/${column.id}`, { name: trimmed }, { preserveScroll: true, preserveState: true });
+    }
+
+    return (
+        <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={save}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+            aria-label="Nama kolom"
+            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold tracking-wide text-slate-700 uppercase transition hover:border-slate-200 focus:border-emerald-300 focus:bg-white focus:outline-none"
+        />
+    );
+}
+
+function CardItem({
+    card,
+    dragging,
+    onDragStart,
+    onDragEnd,
+    onDropPosition,
+    onOpen,
+}: {
+    card: Card;
+    dragging: boolean;
+    onDragStart: (cardId: number) => void;
+    onDragEnd: () => void;
+    onDropPosition: () => void;
+    onOpen: () => void;
+}) {
+    const due = dueMeta(card.due_date, card.completed_at);
+    const blocked = (card.dependencies ?? []).some((dependency) => !dependency.completed_at);
+    const assignees = card.assignees ?? [];
+
+    function toggleComplete(event: MouseEvent) {
+        event.stopPropagation();
+
+        if (card.completed_at) {
+            router.delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+            return;
+        }
+
+        router.post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+    }
+
+    return (
+        <article
+            draggable
+            onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move';
+                onDragStart(card.id);
+            }}
+            onDragEnd={onDragEnd}
+            onDrop={(event) => {
+                event.stopPropagation();
+                event.preventDefault();
+                onDropPosition();
+            }}
+            onClick={onOpen}
+            className={cn(
+                'group relative cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150 hover:border-emerald-300 active:cursor-grabbing',
+                card.completed_at && 'bg-white/70',
+                dragging && 'rotate-1 opacity-40',
+            )}
+        >
+            <div className="flex items-start gap-2.5">
+                <button
+                    type="button"
+                    onClick={toggleComplete}
+                    aria-label={card.completed_at ? 'Buka kembali tugas' : 'Tandai selesai'}
+                    className={cn(
+                        'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full transition',
+                        card.completed_at
+                            ? 'text-emerald-500'
+                            : blocked
+                              ? 'text-amber-500'
+                              : 'text-slate-300 hover:text-emerald-500',
+                    )}
+                >
+                    {card.completed_at ? (
+                        <IconCheckCircle className="size-5" />
+                    ) : blocked ? (
+                        <IconLock className="size-4" />
+                    ) : (
+                        <IconCircle className="size-5" />
+                    )}
+                </button>
+
+                <div className="min-w-0 flex-1">
+                    <h3
+                        className={cn(
+                            'text-sm leading-snug font-semibold',
+                            card.completed_at ? 'text-slate-400 line-through' : 'text-slate-900',
+                        )}
+                    >
+                        {card.title}
+                    </h3>
+
+                    {card.description && (
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed whitespace-pre-line text-slate-500">
+                            {card.description}
+                        </p>
+                    )}
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {due && (
+                            <Badge
+                                tone={
+                                    due.tone === 'overdue'
+                                        ? 'rose'
+                                        : due.tone === 'soon'
+                                          ? 'amber'
+                                          : due.tone === 'done'
+                                            ? 'emerald'
+                                            : 'slate'
+                                }
+                            >
+                                <IconCalendar className="size-3" />
+                                {due.label}
+                            </Badge>
+                        )}
+                        {blocked && !card.completed_at && (
+                            <Badge tone="amber">
+                                <IconLock className="size-3" />
+                                Diblokir
+                            </Badge>
+                        )}
+                        {(card.comments_count ?? 0) > 0 && (
+                            <span className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                <IconMessage className="size-3.5" />
+                                {card.comments_count}
+                            </span>
+                        )}
+                        {assignees.length > 0 && <AvatarStack users={assignees} />}
+                    </div>
+                </div>
+
+                <IconGrip className="mt-0.5 hidden size-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 lg:block" />
+            </div>
+        </article>
+    );
+}
+
+function AddCard({ columnId }: { columnId: number }) {
+    const [open, setOpen] = useState(false);
+    const { data, setData, post, processing, errors, reset } = useForm({ title: '' });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post(`/columns/${columnId}/cards`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                reset();
+            },
+        });
+    }
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="mt-1.5 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-slate-500 transition hover:bg-white hover:text-emerald-600"
+            >
+                <IconPlus className="size-4" />
+                Tambah tugas
+            </button>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} className="mt-2 space-y-2 rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
+            <Textarea
+                autoFocus
+                rows={2}
+                value={data.title}
+                onChange={(event) => setData('title', event.target.value)}
+                onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                        reset();
+                        setOpen(false);
+                    }
+                }}
+                placeholder="Judul tugas…"
+                className="border-0 px-1 py-1 text-sm shadow-none focus:ring-0"
+            />
+            {errors.title && <p className="px-1 text-xs text-rose-600">{errors.title}</p>}
+
+            <div className="flex items-center gap-2">
+                <Button type="submit" disabled={processing}>
+                    {processing && <Spinner />}
+                    Tambah
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+
+                    onClick={() => {
+                        reset();
+                        setOpen(false);
+                    }}
+                >
+                    Batal
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function AddColumn({ boardId }: { boardId: number }) {
+    const [open, setOpen] = useState(false);
+    const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post(`/boards/${boardId}/columns`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                reset();
+                setOpen(false);
+            },
+        });
+    }
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex w-[70vw] max-w-xs shrink-0 snap-start items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-500 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 sm:w-80"
+            >
+                <IconPlus className="size-4" />
+                Tambah kolom
+            </button>
+        );
+    }
+
+    return (
+        <form
+            onSubmit={submit}
+            className="w-[85vw] max-w-sm shrink-0 snap-start rounded-lg border border-slate-200 bg-white p-3 sm:w-80"
+        >
+            <Input
+                autoFocus
+                value={data.name}
+                onChange={(event) => setData('name', event.target.value)}
+                placeholder="Nama kolom"
+                className="py-2 text-sm"
+            />
+            {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name}</p>}
+
+            <div className="mt-2 flex items-center gap-2">
+                <Button type="submit" disabled={processing}>
+                    {processing && <Spinner />}
+                    Tambah
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+
+                    onClick={() => {
+                        reset();
+                        setOpen(false);
+                    }}
+                >
+                    Batal
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function CardDialog({
+    card,
+    members,
+    columns,
+    onClose,
+}: {
+    card: Card;
+    members: User[];
+    columns: BoardColumn[];
+    onClose: () => void;
+}) {
+    const { auth } = usePage<SharedProps>().props;
+    const { confirm, dialog } = useConfirm();
+    const [assignees, setAssignees] = useState<number[]>((card.assignees ?? []).map((user) => user.id));
+    const [dependencies, setDependencies] = useState<number[]>((card.dependencies ?? []).map((item) => item.id));
+
+    const form = useForm({
+        title: card.title,
+        description: card.description,
+        start_date: card.start_date ?? '',
+        due_date: card.due_date ?? '',
+    });
+    const commentForm = useForm({ body: '' });
+
+    const comments = card.comments ?? [];
+    const currentColumn = columns.find((column) => column.id === card.board_column_id);
+    const blocking = (card.dependencies ?? []).filter((dependency) => !dependency.completed_at);
+    const due = dueMeta(card.due_date, card.completed_at);
+    const otherCards = columns.flatMap((column) =>
+        column.cards.filter((item) => item.id !== card.id).map((item) => ({ card: item, column })),
+    );
+
+    function saveDetails(event: FormEvent) {
+        event.preventDefault();
+        form.patch(`/cards/${card.id}`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: onClose,
+        });
+    }
+
+    function toggleComplete() {
+        if (card.completed_at) {
+            router.delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+            return;
+        }
+
+        router.post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+    }
+
+    function toggleAssignee(userId: number) {
+        const next = assignees.includes(userId) ? assignees.filter((id) => id !== userId) : [...assignees, userId];
+        setAssignees(next);
+        router.put(`/cards/${card.id}/assignees`, { user_ids: next }, { preserveScroll: true, preserveState: true });
+    }
+
+    function toggleDependency(cardId: number) {
+        const next = dependencies.includes(cardId)
+            ? dependencies.filter((id) => id !== cardId)
+            : [...dependencies, cardId];
+        setDependencies(next);
+        router.put(`/cards/${card.id}/dependencies`, { card_ids: next }, { preserveScroll: true, preserveState: true });
+    }
+
+    function moveTo(columnId: number) {
+        if (columnId === card.board_column_id) return;
+
+        router.patch(
+            `/cards/${card.id}/move`,
+            { column_id: columnId, position: 9999 },
+            { preserveScroll: true, preserveState: true },
+        );
+    }
+
+    function sendComment(event: FormEvent) {
+        event.preventDefault();
+        if (commentForm.data.body.trim() === '') return;
+
+        commentForm.post(`/cards/${card.id}/comments`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => commentForm.reset(),
+        });
+    }
+
+    async function destroyComment(commentId: number) {
+        const confirmed = await confirm('Komentar ini akan dihapus permanen.', { title: 'Hapus komentar?' });
+        if (!confirmed) return;
+
+        router.delete(`/comments/${commentId}`, { preserveScroll: true, preserveState: true });
+    }
+
+    async function destroyCard() {
+        const confirmed = await confirm('Tugas ini beserta komentar dan ketergantungannya akan dihapus.', {
+            title: 'Hapus tugas?',
+        });
+        if (!confirmed) return;
+
+        router.delete(`/cards/${card.id}`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: onClose,
+        });
+    }
+
+    return (
+        <>
+            {dialog}
+            <Modal open onClose={onClose} className="sm:max-w-4xl lg:max-w-6xl">
+                <div className="flex min-h-0 flex-1 flex-col">
+                    <header className="border-b border-slate-100 px-5 pt-5 sm:px-6">
+                        <div className="flex items-start gap-3">
+                            <button
+                                type="button"
+                                onClick={toggleComplete}
+                                aria-label={card.completed_at ? 'Buka kembali tugas' : 'Tandai selesai'}
+                                className={cn(
+                                    'mt-1 flex size-8 shrink-0 items-center justify-center rounded-full transition',
+                                    card.completed_at
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : blocking.length > 0
+                                          ? 'bg-amber-50 text-amber-600'
+                                          : 'bg-slate-100 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600',
+                                )}
+                            >
+                                {card.completed_at ? (
+                                    <IconCheckCircle className="size-5" />
+                                ) : blocking.length > 0 ? (
+                                    <IconLock className="size-4" />
+                                ) : (
+                                    <IconCircle className="size-5" />
+                                )}
+                            </button>
+
+                            <div className="min-w-0 flex-1">
+                                <input
+                                    value={form.data.title}
+                                    onChange={(event) => form.setData('title', event.target.value)}
+                                    aria-label="Judul tugas"
+                                    className="w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-bold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-emerald-300 focus:ring-4 focus:ring-emerald-500/10 focus:outline-none"
+                                />
+                                {form.errors.title && (
+                                    <p className="mt-1 px-1 text-xs font-medium text-rose-600">{form.errors.title}</p>
+                                )}
+                                <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] font-medium text-slate-500">
+                                    <span>
+                                        Di kolom{' '}
+                                        <span className="font-semibold text-slate-700">{currentColumn?.name}</span>
+                                    </span>
+                                    {card.completed_at && <Badge tone="emerald">Selesai</Badge>}
+                                    {due && (
+                                        <Badge
+                                            tone={
+                                                due.tone === 'overdue'
+                                                    ? 'rose'
+                                                    : due.tone === 'soon'
+                                                      ? 'amber'
+                                                      : 'slate'
+                                            }
+                                        >
+                                            <IconCalendar className="size-3" />
+                                            {due.label}
+                                        </Badge>
+                                    )}
+                                </div>
+                            </div>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={onClose}
+                                aria-label="Tutup"
+                                className="-mt-1 -mr-2"
+                            >
+                                <IconX className="size-5" />
+                            </Button>
+                        </div>
+
+                        {blocking.length > 0 && !card.completed_at && (
+                            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                <IconLock className="mt-0.5 size-4 shrink-0" />
+                                <span>
+                                    Menunggu{' '}
+                                    <span className="font-semibold">
+                                        {blocking.map((item) => `"${item.title}"`).join(', ')}
+                                    </span>{' '}
+                                    selesai sebelum tugas ini bisa ditandai selesai.
+                                </span>
+                            </div>
+                        )}
+                    </header>
+
+                    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                        <form
+                            onSubmit={saveDetails}
+                            className="flex min-h-0 flex-1 flex-col md:border-r md:border-slate-100"
+                        >
+                            <div className="space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+                                <Field label="Deskripsi" htmlFor="card-description" error={form.errors.description}>
+                                    <Textarea
+                                        id="card-description"
+                                        rows={4}
+                                        value={form.data.description}
+                                        onChange={(event) => form.setData('description', event.target.value)}
+                                        placeholder="Tambahkan konteks, langkah, atau catatan…"
+                                    />
+                                </Field>
+
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                                        Jadwal
+                                    </p>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <Field
+                                            label="Tanggal mulai"
+                                            htmlFor="card-start"
+                                            error={form.errors.start_date}
+                                        >
+                                            <Input
+                                                id="card-start"
+                                                type="date"
+                                                value={form.data.start_date}
+                                                onChange={(event) => form.setData('start_date', event.target.value)}
+                                            />
+                                        </Field>
+                                        <Field label="Tenggat" htmlFor="card-due" error={form.errors.due_date}>
+                                            <Input
+                                                id="card-due"
+                                                type="date"
+                                                value={form.data.due_date}
+                                                onChange={(event) => form.setData('due_date', event.target.value)}
+                                            />
+                                        </Field>
+                                    </div>
+                                    {card.start_date && card.due_date && (
+                                        <p className="mt-2 text-xs text-slate-500">
+                                            {formatDate(card.start_date)} → {formatDate(card.due_date)}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                                        Ditugaskan ke
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {members.map((member) => {
+                                            const selected = assignees.includes(member.id);
+
+                                            return (
+                                                <button
+                                                    key={member.id}
+                                                    type="button"
+                                                    onClick={() => toggleAssignee(member.id)}
+                                                    className={cn(
+                                                        'flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs font-semibold transition',
+                                                        selected
+                                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50',
+                                                    )}
+                                                >
+                                                    <Avatar user={member} />
+                                                    {member.name}
+                                                    {selected && <IconCheck className="size-3.5" />}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    {members.length === 1 && (
+                                        <p className="mt-2 text-xs text-slate-500">
+                                            Bagikan papan ke organisasi untuk menugaskan anggota lain.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <div className="mb-2 flex items-center justify-between">
+                                        <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                                            Menunggu tugas lain
+                                        </p>
+                                        <span className="text-[11px] font-medium text-slate-400">
+                                            {dependencies.length} dipilih
+                                        </span>
+                                    </div>
+
+                                    {otherCards.length === 0 ? (
+                                        <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
+                                            Belum ada tugas lain di papan ini.
+                                        </p>
+                                    ) : (
+                                        <div className="thin-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                                            {otherCards.map(({ card: candidate, column }) => {
+                                                const selected = dependencies.includes(candidate.id);
+
+                                                return (
+                                                    <label
+                                                        key={candidate.id}
+                                                        className={cn(
+                                                            'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition',
+                                                            selected
+                                                                ? 'border-emerald-200 bg-emerald-50/70'
+                                                                : 'border-slate-200 bg-white hover:bg-slate-50',
+                                                        )}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selected}
+                                                            onChange={() => toggleDependency(candidate.id)}
+                                                            className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                                        />
+                                                        <span className="min-w-0 flex-1 truncate font-medium text-slate-700">
+                                                            {candidate.title}
+                                                        </span>
+                                                        {candidate.completed_at ? (
+                                                            <Badge tone="emerald">Selesai</Badge>
+                                                        ) : (
+                                                            <Badge tone="slate">{column.name}</Badge>
+                                                        )}
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <Field label="Pindahkan ke kolom" htmlFor="card-column">
+                                    <Select
+                                        id="card-column"
+                                        value={String(card.board_column_id)}
+                                        onChange={(event) => moveTo(Number(event.target.value))}
+                                    >
+                                        {columns.map((column) => (
+                                            <option key={column.id} value={String(column.id)}>
+                                                {column.name}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                            </div>
+
+                            <footer className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
+                                <button
+                                    type="button"
+                                    onClick={() => void destroyCard()}
+                                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-rose-600"
+                                >
+                                    <IconTrash className="size-4" />
+                                    Hapus tugas
+                                </button>
+
+                                <div className="flex items-center gap-2">
+                                    <Button type="button" variant="secondary" onClick={onClose}>
+                                        Tutup
+                                    </Button>
+                                    <Button type="submit" disabled={form.processing}>
+                                        {form.processing && <Spinner />}
+                                        Simpan perubahan
+                                    </Button>
+                                </div>
+                            </footer>
+                        </form>
+                        <div className="flex min-h-0 flex-1 flex-col">
+                            <div className="thin-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5">
+                                {comments.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                                        <span className="flex size-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-500">
+                                            <IconMessage className="size-6" />
+                                        </span>
+                                        <p className="mt-3 text-sm font-semibold text-slate-800">Belum ada diskusi</p>
+                                        <p className="mt-1 max-w-xs text-xs text-slate-500">
+                                            Tulis komentar pertama untuk berdiskusi dengan tim di tugas ini.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    comments.map((comment) => {
+                                        const mine = comment.user_id === auth.user?.id;
+
+                                        return (
+                                            <div
+                                                key={comment.id}
+                                                className={cn(
+                                                    'group flex items-end gap-2.5',
+                                                    mine && 'flex-row-reverse',
+                                                )}
+                                            >
+                                                {comment.user && <Avatar user={comment.user} />}
+                                                <div className={cn('max-w-[80%]', mine && 'items-end text-right')}>
+                                                    <div
+                                                        className={cn(
+                                                            'rounded-2xl px-3.5 py-2.5 text-sm shadow-sm',
+                                                            mine
+                                                                ? 'rounded-br-md bg-emerald-600 text-white'
+                                                                : 'rounded-bl-md border border-slate-100 bg-slate-50 text-slate-700',
+                                                        )}
+                                                    >
+                                                        <div
+                                                            className={cn(
+                                                                'flex items-center gap-2 text-[10px] font-semibold',
+                                                                mine ? 'text-emerald-100' : 'text-slate-400',
+                                                                mine && 'justify-end',
+                                                            )}
+                                                        >
+                                                            <span>
+                                                                {mine ? 'Anda' : (comment.user?.name ?? 'Anggota')}
+                                                            </span>
+                                                            <span className="opacity-70">
+                                                                {timeAgo(comment.created_at)}
+                                                            </span>
+                                                        </div>
+                                                        <p className="mt-1 text-left leading-relaxed whitespace-pre-line">
+                                                            {comment.body}
+                                                        </p>
+                                                    </div>
+                                                    {mine && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void destroyComment(comment.id)}
+                                                            className="mt-1 text-[10px] font-medium text-slate-300 opacity-0 transition group-hover:opacity-100 hover:text-rose-500"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+
+                            <form
+                                onSubmit={sendComment}
+                                className="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5"
+                            >
+                                <div className="flex items-end gap-2">
+                                    {auth.user && <Avatar user={auth.user} className="mb-1" />}
+                                    <Textarea
+                                        rows={1}
+                                        value={commentForm.data.body}
+                                        onChange={(event) => commentForm.setData('body', event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter' && !event.shiftKey) {
+                                                event.preventDefault();
+                                                event.currentTarget.form?.requestSubmit();
+                                            }
+                                        }}
+                                        placeholder="Tulis komentar… (Enter untuk kirim)"
+                                        className="max-h-28 min-h-10 flex-1 py-2"
+                                    />
+                                    <Button
+                                        type="submit"
+                                        size="icon"
+                                        aria-label="Kirim komentar"
+                                        disabled={commentForm.processing || commentForm.data.body.trim() === ''}
+                                    >
+                                        <IconSend className="size-4" />
+                                    </Button>
+                                </div>
+                                {commentForm.errors.body && (
+                                    <p className="mt-1 text-xs text-rose-600">{commentForm.errors.body}</p>
+                                )}
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </Modal>
+        </>
+    );
+}

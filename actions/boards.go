@@ -1,0 +1,33 @@
+package actions
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
+)
+
+func CreateBoard(ctx context.Context, userID int64, name string, organizationID *int64) (*models.Board, error) {
+	board := models.Board{UserID: userID, Name: name, OrganizationID: organizationID}
+
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		if err := model.Create(ctx, &board); err != nil {
+			return err
+		}
+
+		columns := []models.BoardColumn{
+			{BoardID: board.ID, Name: "Todo", Position: 0},
+			{BoardID: board.ID, Name: "In Progress", Position: 1},
+			{BoardID: board.ID, Name: "Done", Position: 2},
+		}
+
+		return model.CreateMany(ctx, columns)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &board, nil
+}

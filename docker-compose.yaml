@@ -1,0 +1,37 @@
+services:
+    db:
+        image: postgres:18-alpine
+        container_name: pg18_laravel
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: secret
+            POSTGRES_DB: laravel
+            POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+        ports:
+            - '5432:5432'
+        volumes:
+            - pgdata18_laravel:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d laravel']
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        restart: unless-stopped
+
+    redis:
+        image: redis:alpine
+        container_name: redis_laravel
+        ports:
+            - '6379:6379'
+        volumes:
+            - redisdata:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        restart: unless-stopped
+
+volumes:
+    pgdata18_laravel:
+    redisdata:
