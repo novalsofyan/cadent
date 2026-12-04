@@ -7,3 +7,9 @@
 .env
 /storage/framework/air
 /storage/framework/air-queue
+
+# Local Netlify folder
+.netlify
+
+# Vite manifest copied into the Netlify function at build time
+/netlify/functions/server/vite/manifest.json
