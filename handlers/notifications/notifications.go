@@ -33,8 +33,8 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Notifications/Index", inertia.Props{
-		"notifications": notifications,
-		"unread":        unread,
+		"items":  notifications,
+		"unread": unread,
 	})
 }
 

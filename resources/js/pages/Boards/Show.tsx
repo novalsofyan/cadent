@@ -34,10 +34,23 @@ import {
     useConfirm,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import {
+    addCard as addCardToBoard,
+    addColumn as addColumnToBoard,
+    moveCard as moveCardInBoard,
+    removeCard as removeCardFromBoard,
+    removeColumn as removeColumnFromBoard,
+    temporaryID,
+    updateBoardName,
+    updateCard as updateCardInBoard,
+    updateColumn as updateColumnInBoard,
+} from '../../lib/board';
 import { daysUntil, dueMeta, formatDate, timeAgo } from '../../lib/format';
-import type { Board, BoardColumn, Card, SharedProps, User } from '../../types';
+import type { Board, BoardColumn, Card, Comment, SharedProps, User } from '../../types';
 
-export default function Show({ board, members }: { board: Board; members: User[] }) {
+type ShowProps = { board: Board; members: User[] };
+
+export default function Show({ board, members }: ShowProps) {
     const page = usePage<SharedProps>();
     const [draggingId, setDraggingId] = useState<number | null>(null);
     const [activeCardId, setActiveCardId] = useState<number | null>(() => cardIdFromUrl(page.url));
@@ -50,11 +63,15 @@ export default function Show({ board, members }: { board: Board; members: User[]
     const activeCard = activeCardId === null ? null : (cards.find((card) => card.id === activeCardId) ?? null);
 
     function moveCard(cardId: number, columnId: number, position: number) {
-        router.patch(
-            `/cards/${cardId}/move`,
-            { column_id: columnId, position },
-            { preserveScroll: true, preserveState: true },
-        );
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: moveCardInBoard(props.board, cardId, columnId, position),
+            }))
+            .patch(
+                `/cards/${cardId}/move`,
+                { column_id: columnId, position },
+                { preserveScroll: true, preserveState: true },
+            );
     }
 
     async function destroyBoard() {
@@ -78,7 +95,11 @@ export default function Show({ board, members }: { board: Board; members: User[]
         );
         if (!confirmed) return;
 
-        router.delete(`/columns/${column.id}`, { preserveScroll: true, preserveState: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: removeColumnFromBoard(props.board, column.id),
+            }))
+            .delete(`/columns/${column.id}`, { preserveScroll: true, preserveState: true });
     }
 
     return (
@@ -88,6 +109,7 @@ export default function Show({ board, members }: { board: Board; members: User[]
 
             <Link
                 href="/boards"
+                prefetch="mount"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-900"
             >
                 <IconArrowLeft className="size-4" />
@@ -99,7 +121,7 @@ export default function Show({ board, members }: { board: Board; members: User[]
                     <div className="flex flex-wrap items-center gap-2.5">
                         <BoardTitle board={board} />
                         {board.organization ? (
-                            <Link href={`/organizations/${board.organization.id}`}>
+                            <Link href={`/organizations/${board.organization.id}`} prefetch="hover">
                                 <Badge tone="violet">
                                     <IconBuilding className="size-3" />
                                     {board.organization.name}
@@ -197,7 +219,13 @@ function BoardTitle({ board }: { board: Board }) {
             return;
         }
 
-        router.patch(`/boards/${board.id}`, { name: trimmed }, { preserveScroll: true });
+        router
+            .optimistic<ShowProps>((props) => ({ board: updateBoardName(props.board, trimmed) }))
+            .patch(
+                `/boards/${board.id}`,
+                { name: trimmed },
+                { preserveScroll: true, onError: () => setName(board.name) },
+            );
     }
 
     return (
@@ -305,7 +333,13 @@ function ColumnName({ column }: { column: BoardColumn }) {
             return;
         }
 
-        router.patch(`/columns/${column.id}`, { name: trimmed }, { preserveScroll: true, preserveState: true });
+        router
+            .optimistic<ShowProps>((props) => ({ board: updateColumnInBoard(props.board, column.id, trimmed) }))
+            .patch(
+                `/columns/${column.id}`,
+                { name: trimmed },
+                { preserveScroll: true, preserveState: true, onError: () => setName(column.name) },
+            );
     }
 
     return (
@@ -345,11 +379,22 @@ function CardItem({
         event.stopPropagation();
 
         if (card.completed_at) {
-            router.delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+            router
+                .optimistic<ShowProps>((props) => ({
+                    board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, completed_at: null })),
+                }))
+                .delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
             return;
         }
 
-        router.post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => ({
+                    ...item,
+                    completed_at: new Date().toISOString(),
+                })),
+            }))
+            .post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
     }
 
     return (
@@ -452,11 +497,33 @@ function CardItem({
 
 function AddCard({ columnId }: { columnId: number }) {
     const [open, setOpen] = useState(false);
-    const { data, setData, post, processing, errors, reset } = useForm({ title: '' });
+    const form = useForm({ title: '' });
+    const { data, setData, processing, errors, reset } = form;
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        post(`/columns/${columnId}/cards`, {
+
+        const title = data.title.trim();
+        if (title !== '') {
+            const card: Card = {
+                id: temporaryID(),
+                board_column_id: columnId,
+                title,
+                description: '',
+                position: 0,
+                start_date: null,
+                due_date: null,
+                completed_at: null,
+                assignees: [],
+                dependencies: [],
+                comments: [],
+                comments_count: 0,
+            };
+
+            form.optimistic<ShowProps>((props) => ({ board: addCardToBoard(props.board, columnId, card) }));
+        }
+
+        form.post(`/columns/${columnId}/cards`, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
@@ -519,11 +586,26 @@ function AddCard({ columnId }: { columnId: number }) {
 
 function AddColumn({ boardId }: { boardId: number }) {
     const [open, setOpen] = useState(false);
-    const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
+    const form = useForm({ name: '' });
+    const { data, setData, processing, errors, reset } = form;
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        post(`/boards/${boardId}/columns`, {
+
+        const name = data.name.trim();
+        if (name !== '') {
+            const column: BoardColumn = {
+                id: temporaryID(),
+                board_id: boardId,
+                name,
+                position: 0,
+                cards: [],
+            };
+
+            form.optimistic<ShowProps>((props) => ({ board: addColumnToBoard(props.board, column) }));
+        }
+
+        form.post(`/boards/${boardId}/columns`, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
@@ -596,6 +678,7 @@ function CardDialog({
     const { confirm, dialog } = useConfirm();
     const [assignees, setAssignees] = useState<number[]>((card.assignees ?? []).map((user) => user.id));
     const [dependencies, setDependencies] = useState<number[]>((card.dependencies ?? []).map((item) => item.id));
+    const [pane, setPane] = useState<'details' | 'komentar'>('details');
 
     const form = useForm({
         title: card.title,
@@ -615,6 +698,19 @@ function CardDialog({
 
     function saveDetails(event: FormEvent) {
         event.preventDefault();
+
+        if (form.data.title.trim() !== '') {
+            form.optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => ({
+                    ...item,
+                    title: form.data.title.trim(),
+                    description: form.data.description,
+                    start_date: form.data.start_date === '' ? null : form.data.start_date,
+                    due_date: form.data.due_date === '' ? null : form.data.due_date,
+                })),
+            }));
+        }
+
         form.patch(`/cards/${card.id}`, {
             preserveScroll: true,
             preserveState: true,
@@ -624,17 +720,44 @@ function CardDialog({
 
     function toggleComplete() {
         if (card.completed_at) {
-            router.delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+            router
+                .optimistic<ShowProps>((props) => ({
+                    board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, completed_at: null })),
+                }))
+                .delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
             return;
         }
 
-        router.post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => ({
+                    ...item,
+                    completed_at: new Date().toISOString(),
+                })),
+            }))
+            .post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
     }
 
     function toggleAssignee(userId: number) {
         const next = assignees.includes(userId) ? assignees.filter((id) => id !== userId) : [...assignees, userId];
         setAssignees(next);
-        router.put(`/cards/${card.id}/assignees`, { user_ids: next }, { preserveScroll: true, preserveState: true });
+
+        const selected = members.filter((member) => next.includes(member.id));
+        const original = (card.assignees ?? []).map((member) => member.id);
+
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, assignees: selected })),
+            }))
+            .put(
+                `/cards/${card.id}/assignees`,
+                { user_ids: next },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onError: () => setAssignees(original),
+                },
+            );
     }
 
     function toggleDependency(cardId: number) {
@@ -642,22 +765,63 @@ function CardDialog({
             ? dependencies.filter((id) => id !== cardId)
             : [...dependencies, cardId];
         setDependencies(next);
-        router.put(`/cards/${card.id}/dependencies`, { card_ids: next }, { preserveScroll: true, preserveState: true });
+
+        const candidates = columns.flatMap((column) => column.cards);
+        const selected = next
+            .map((id) => candidates.find((candidate) => candidate.id === id))
+            .filter((candidate): candidate is Card => candidate !== undefined);
+        const original = (card.dependencies ?? []).map((item) => item.id);
+
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, dependencies: selected })),
+            }))
+            .put(
+                `/cards/${card.id}/dependencies`,
+                { card_ids: next },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onError: () => setDependencies(original),
+                },
+            );
     }
 
     function moveTo(columnId: number) {
         if (columnId === card.board_column_id) return;
 
-        router.patch(
-            `/cards/${card.id}/move`,
-            { column_id: columnId, position: 9999 },
-            { preserveScroll: true, preserveState: true },
-        );
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: moveCardInBoard(props.board, card.id, columnId, Number.MAX_SAFE_INTEGER),
+            }))
+            .patch(
+                `/cards/${card.id}/move`,
+                { column_id: columnId, position: 9999 },
+                { preserveScroll: true, preserveState: true },
+            );
     }
 
     function sendComment(event: FormEvent) {
         event.preventDefault();
-        if (commentForm.data.body.trim() === '') return;
+        const body = commentForm.data.body.trim();
+        if (body === '' || !auth.user) return;
+
+        const comment: Comment = {
+            id: temporaryID(),
+            card_id: card.id,
+            user_id: auth.user.id,
+            body,
+            created_at: new Date().toISOString(),
+            user: auth.user,
+        };
+
+        commentForm.optimistic<ShowProps>((props) => ({
+            board: updateCardInBoard(props.board, card.id, (item) => {
+                const comments = [...(item.comments ?? []), comment];
+
+                return { ...item, comments, comments_count: comments.length };
+            }),
+        }));
 
         commentForm.post(`/cards/${card.id}/comments`, {
             preserveScroll: true,
@@ -670,7 +834,15 @@ function CardDialog({
         const confirmed = await confirm('Komentar ini akan dihapus permanen.', { title: 'Hapus komentar?' });
         if (!confirmed) return;
 
-        router.delete(`/comments/${commentId}`, { preserveScroll: true, preserveState: true });
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, card.id, (item) => {
+                    const comments = (item.comments ?? []).filter((comment) => comment.id !== commentId);
+
+                    return { ...item, comments, comments_count: comments.length };
+                }),
+            }))
+            .delete(`/comments/${commentId}`, { preserveScroll: true, preserveState: true });
     }
 
     async function destroyCard() {
@@ -679,11 +851,15 @@ function CardDialog({
         });
         if (!confirmed) return;
 
-        router.delete(`/cards/${card.id}`, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: onClose,
-        });
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: removeCardFromBoard(props.board, card.id),
+            }))
+            .delete(`/cards/${card.id}`, {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: onClose,
+            });
     }
 
     return (
@@ -774,12 +950,56 @@ function CardDialog({
                         )}
                     </header>
 
+                    <div
+                        className="flex shrink-0 gap-1 border-b border-slate-100 px-3 pt-2 md:hidden"
+                        role="tablist"
+                        aria-label="Bagian tugas"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={pane === 'details'}
+                            onClick={() => setPane('details')}
+                            className={cn(
+                                'rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition',
+                                pane === 'details'
+                                    ? 'border-emerald-500 text-emerald-700'
+                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                            )}
+                        >
+                            Detail
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={pane === 'komentar'}
+                            onClick={() => setPane('komentar')}
+                            className={cn(
+                                'flex items-center gap-1.5 rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition',
+                                pane === 'komentar'
+                                    ? 'border-emerald-500 text-emerald-700'
+                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                            )}
+                        >
+                            <IconMessage className="size-3.5" />
+                            Komentar
+                            {comments.length > 0 && (
+                                <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
+                                    {comments.length}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+
                     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
                         <form
                             onSubmit={saveDetails}
-                            className="flex min-h-0 flex-1 flex-col md:border-r md:border-slate-100"
+                            className={cn(
+                                'min-h-0 flex-1 flex-col md:flex md:border-r md:border-slate-100',
+                                pane === 'details' ? 'flex' : 'hidden',
+                            )}
                         >
-                            <div className="space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+                            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
                                 <Field label="Deskripsi" htmlFor="card-description" error={form.errors.description}>
                                     <Textarea
                                         id="card-description"
@@ -943,7 +1163,7 @@ function CardDialog({
                                 </div>
                             </footer>
                         </form>
-                        <div className="flex min-h-0 flex-1 flex-col">
+                        <div className={cn('min-h-0 flex-1 flex-col md:flex', pane === 'komentar' ? 'flex' : 'hidden')}>
                             <div className="thin-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5">
                                 {comments.length === 0 ? (
                                     <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -999,7 +1219,7 @@ function CardDialog({
                                                         <button
                                                             type="button"
                                                             onClick={() => void destroyComment(comment.id)}
-                                                            className="mt-1 text-[10px] font-medium text-slate-300 opacity-0 transition group-hover:opacity-100 hover:text-rose-500"
+                                                            className="mt-1 px-1 py-0.5 text-[10px] font-medium text-slate-400 transition hover:text-rose-500 sm:text-slate-300 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
                                                         >
                                                             Hapus
                                                         </button>

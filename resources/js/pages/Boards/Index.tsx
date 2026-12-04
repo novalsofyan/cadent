@@ -17,10 +17,13 @@ import {
     useConfirm,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { temporaryID } from '../../lib/board';
 import { formatDate } from '../../lib/format';
 import type { BoardSummary, Organization, SharedProps } from '../../types';
 
-export default function Index({ boards, organizations }: { boards: BoardSummary[]; organizations: Organization[] }) {
+type IndexProps = { boards: BoardSummary[]; organizations: Organization[] };
+
+export default function Index({ boards, organizations }: IndexProps) {
     const { auth } = usePage<SharedProps>().props;
     const [createOpen, setCreateOpen] = useState(false);
     const { confirm, dialog } = useConfirm();
@@ -37,7 +40,11 @@ export default function Index({ boards, organizations }: { boards: BoardSummary[
         );
         if (!confirmed) return;
 
-        router.delete(`/boards/${board.id}`, { preserveScroll: true });
+        router
+            .optimistic<IndexProps>((props) => ({
+                boards: props.boards.filter((item) => item.id !== board.id),
+            }))
+            .delete(`/boards/${board.id}`, { preserveScroll: true });
     }
 
     return (
@@ -115,7 +122,7 @@ export default function Index({ boards, organizations }: { boards: BoardSummary[
                             key={board.id}
                             className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white transition duration-150 hover:border-emerald-300"
                         >
-                            <Link href={`/boards/${board.id}`} className="flex h-full flex-col p-4">
+                            <Link href={`/boards/${board.id}`} prefetch="hover" className="flex h-full flex-col p-4">
                                 <div className="flex items-start justify-between gap-3 pr-7">
                                     <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                                         <IconBoard className="size-5" />
@@ -206,14 +213,32 @@ function CreateBoardModal({
     organizations: Organization[];
     onClose: () => void;
 }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { auth } = usePage<SharedProps>().props;
+    const form = useForm({
         name: '',
         organization_id: '0',
     });
+    const { data, setData, processing, errors, reset } = form;
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        post('/boards', {
+        const name = data.name.trim();
+        if (name !== '' && auth.user) {
+            const organization = organizations.find((item) => item.id === Number(data.organization_id));
+            const board: BoardSummary = {
+                id: temporaryID(),
+                user_id: auth.user.id,
+                organization_id: organization?.id ?? null,
+                name,
+                created_at: new Date().toISOString(),
+                organization,
+                columns_count: 3,
+            };
+
+            form.optimistic<IndexProps>((props) => ({ boards: [...props.boards, board] }));
+        }
+
+        form.post('/boards', {
             preserveScroll: true,
             onSuccess: () => {
                 reset();

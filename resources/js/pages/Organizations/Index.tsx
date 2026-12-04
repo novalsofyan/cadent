@@ -1,24 +1,35 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { IconBuilding, IconChevronRight, IconMail, IconPlus, IconUsers } from '../../components/Icons';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { temporaryID } from '../../lib/board';
 import { formatDate } from '../../lib/format';
-import type { Organization, OrganizationInvitation } from '../../types';
+import type { Organization, OrganizationInvitation, SharedProps } from '../../types';
 
-export default function Index({
-    organizations,
-    invitations,
-}: {
-    organizations: Organization[];
-    invitations: OrganizationInvitation[];
-}) {
+type IndexProps = { organizations: Organization[]; invitations: OrganizationInvitation[] };
+
+export default function Index({ organizations, invitations }: IndexProps) {
     const [createOpen, setCreateOpen] = useState(false);
 
     function respond(invitation: OrganizationInvitation, status: 'accepted' | 'declined') {
-        router.patch(`/invitations/${invitation.id}`, { status }, { preserveScroll: true });
+        const joined =
+            status === 'accepted' && invitation.organization
+                ? {
+                      ...invitation.organization,
+                      members_count: 1,
+                      boards_count: 0,
+                  }
+                : null;
+
+        router
+            .optimistic<IndexProps>((props) => ({
+                invitations: props.invitations.filter((item) => item.id !== invitation.id),
+                organizations: joined ? [...props.organizations, joined] : props.organizations,
+            }))
+            .patch(`/invitations/${invitation.id}`, { status }, { preserveScroll: true });
     }
 
     return (
@@ -102,6 +113,7 @@ export default function Index({
                         <Link
                             key={organization.id}
                             href={`/organizations/${organization.id}`}
+                            prefetch="hover"
                             className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white p-4 transition duration-150 hover:border-emerald-300"
                         >
                             <div className="flex items-start justify-between gap-3">
@@ -147,11 +159,32 @@ export default function Index({
 }
 
 function CreateOrganizationModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-    const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
+    const { auth } = usePage<SharedProps>().props;
+    const form = useForm({ name: '' });
+    const { data, setData, processing, errors, reset } = form;
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        post('/organizations', {
+
+        const name = data.name.trim();
+        if (name !== '' && auth.user) {
+            const organization: Organization = {
+                id: temporaryID(),
+                user_id: auth.user.id,
+                name,
+                created_at: new Date().toISOString(),
+                owner: auth.user,
+                members: [auth.user],
+                members_count: 1,
+                boards_count: 0,
+            };
+
+            form.optimistic<IndexProps>((props) => ({
+                organizations: [...props.organizations, organization],
+            }));
+        }
+
+        form.post('/organizations', {
             preserveScroll: true,
             onSuccess: () => {
                 reset();

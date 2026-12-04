@@ -30,7 +30,7 @@ export default function AuthLayout({
                         <span className="text-lg font-bold tracking-tight">Cadent</span>
                     </Link>
 
-                    <span className="mt-8 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                    <span className="mt-8 flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                         <IconSparkles className="size-4" />
                         Ruang kerja modern untuk tim
                     </span>
