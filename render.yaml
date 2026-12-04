@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: cadent
+    runtime: go
+    buildCommand: npm ci && npm run build && go build -o app .
+    startCommand: ./app
+    envVars:
+      - key: APP_NAME
+        value: Cadent
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_URL
+        fromService:
+          type: web
+          name: cadent
+          property: url
+      - key: APP_KEY
+        generateValue: true
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cadent-db
+          property: connectionString
+
+databases:
+  - name: cadent-db
+    plan: free
+    databaseName: cadent
+    user: cadent
