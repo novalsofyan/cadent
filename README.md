@@ -49,6 +49,14 @@ npm run check          # lint frontend
 npm run build          # build aset produksi
 ```
 
+## Deploy (gratis)
+
+Pilihan yang cocok untuk Laravel for Go + Postgres:
+
+- **Laravel Cloud** (disarankan): runtime Go native, Postgres terkelola, antrean dan penjadwalan bawaan, scale-to-zero. Build command: `npm ci && npm run build` lalu `go build -o app .`. Deploy command: `./app migrate --force`. Atur env: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `APP_KEY`, `DATABASE_URL` (Postgres Neon/Cloud).
+- **Render** free tier: Go native + Postgres, tapi Postgres free kadaluarsa 30 hari dan service sleep.
+- **Netlify**: hanya untuk static/serverless. Membungkus binary Go sebagai Netlify Function (Lambda) berat (cold start, batas request, tidak ada worker/penjadwalan), tidak disarankan untuk aplikasi ini.
+
 ## Lisensi
 
 MIT. Lihat [LICENSE.md](LICENSE.md).
