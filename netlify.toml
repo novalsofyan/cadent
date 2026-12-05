@@ -5,6 +5,9 @@ publish = "public"
 [functions]
 directory = "netlify/functions"
 
+[functions."deadline-reminder"]
+schedule = "0 8 * * *"
+
 [[redirects]]
 from = "/*"
 to = "/.netlify/functions/server"

@@ -4,6 +4,29 @@ import type { Notification, SharedProps } from '../types';
 
 type NotificationPageProps = SharedProps & { items?: Notification[]; unread?: number };
 
+function xsrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+export function openNotification(notification: Notification) {
+    if (notification.read_at === null) {
+        void fetch(`/notifications/${notification.id}/read`, {
+            method: 'PATCH',
+            headers: {
+                'X-XSRF-TOKEN': xsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            keepalive: true,
+        }).catch(() => {});
+    }
+
+    if (notification.url) {
+        router.visit(notification.url);
+    }
+}
+
 export function markNotificationRead(notification: Notification) {
     const readAt = new Date().toISOString();
     const mark = (item: Notification) => (item.id === notification.id ? { ...item, read_at: readAt } : item);

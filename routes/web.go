@@ -19,6 +19,7 @@ import (
 	"app/handlers/home"
 	"app/handlers/invitations"
 	"app/handlers/notifications"
+	"app/handlers/notificationsread"
 	"app/handlers/notificationsreadall"
 	"app/handlers/organizationinvitations"
 	"app/handlers/organizationmembers"
@@ -83,6 +84,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
 		route.Patch("/notifications/{notification}", notifications.Update)
+		route.Patch("/notifications/{notification}/read", notificationsread.Update)
 		route.Post("/notifications/read-all", notificationsreadall.Store)
 
 		route.Get("/settings", passwords.Edit).Name("settings.edit")

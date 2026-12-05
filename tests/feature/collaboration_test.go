@@ -217,6 +217,57 @@ func TestAssigningATaskNotifiesTheMember(t *testing.T) {
 	})
 }
 
+func TestNotificationsCanBeFiltered(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	ctx := client.Context()
+	for _, notification := range []models.Notification{
+		{UserID: user.ID, Type: models.NotificationInvitation, Title: "Undangan"},
+		{UserID: user.ID, Type: models.NotificationAssignment, Title: "Tugas"},
+		{UserID: user.ID, Type: models.NotificationDeadline, Title: "Tenggat"},
+	} {
+		notification := notification
+		if err := model.Create(ctx, &notification); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.ActingAs(&user).
+		Get("/notifications?filter=deadline").
+		AssertOK().
+		AssertInertia("Notifications/Index").
+		AssertProp("filter", "deadline").
+		AssertProp("items.0.type", "card_deadline")
+
+	client.ActingAs(&user).
+		Get("/notifications?filter=task").
+		AssertOK().
+		AssertInertia("Notifications/Index").
+		AssertProp("filter", "task").
+		AssertProp("items.0.type", "card_assigned")
+}
+
+func TestOpeningANotificationFromTheBellMarksItRead(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	other := client.Create(factories.User)
+
+	notification := models.Notification{UserID: user.ID, Type: models.NotificationAssignment, Title: "Tugas"}
+	if err := model.Create(client.Context(), &notification); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).
+		Patch(fmt.Sprintf("/notifications/%d/read", notification.ID), nil).
+		AssertNoContent()
+	client.AssertDatabaseMissing("notifications", db.Values{"id": notification.ID, "read_at": nil})
+
+	client.ActingAs(&other).
+		Patch(fmt.Sprintf("/notifications/%d/read", notification.ID), nil).
+		AssertNotFound()
+}
+
 func TestDeadlineNotificationsAreSentThreeDaysBefore(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)

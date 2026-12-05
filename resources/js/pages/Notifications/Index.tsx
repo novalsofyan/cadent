@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 
 import { IconBell, IconCheck } from '../../components/Icons';
 import { EmptyState, cn } from '../../components/ui';
@@ -7,9 +7,19 @@ import { timeAgo } from '../../lib/format';
 import { markAllNotificationsRead, markNotificationRead } from '../../lib/notifications';
 import type { Notification, SharedProps } from '../../types';
 
-type IndexProps = { items: Notification[]; unread: number };
+const filters = [
+    { value: 'all', label: 'Semua' },
+    { value: 'unread', label: 'Belum dibaca' },
+    { value: 'invitation', label: 'Undangan' },
+    { value: 'task', label: 'Tugas' },
+    { value: 'deadline', label: 'Tenggat' },
+] as const;
 
-export default function Index({ items, unread }: IndexProps) {
+type NotificationFilter = (typeof filters)[number]['value'];
+
+type IndexProps = { items: Notification[]; unread: number; filter: NotificationFilter };
+
+export default function Index({ items, unread, filter }: IndexProps) {
     const { notifications: summary } = usePage<SharedProps>().props;
     const unreadItems = items.filter((notification) => notification.read_at === null);
     const readItems = items.filter((notification) => notification.read_at !== null);
@@ -46,12 +56,48 @@ export default function Index({ items, unread }: IndexProps) {
                 )}
             </div>
 
+            <div className="mt-4 flex flex-wrap gap-1.5">
+                {filters.map((item) => {
+                    const active = filter === item.value;
+
+                    return (
+                        <Link
+                            key={item.value}
+                            href={item.value === 'all' ? '/notifications' : `/notifications?filter=${item.value}`}
+                            preserveScroll
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition',
+                                active
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50',
+                            )}
+                        >
+                            {item.label}
+                            {item.value === 'unread' && unread > 0 && (
+                                <span
+                                    className={cn(
+                                        'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+                                        active ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700',
+                                    )}
+                                >
+                                    {unread}
+                                </span>
+                            )}
+                        </Link>
+                    );
+                })}
+            </div>
+
             {items.length === 0 ? (
                 <div className="mt-6">
                     <EmptyState
                         icon={<IconBell className="size-6" />}
-                        title="Tidak ada notifikasi"
-                        description="Saat Anda ditugaskan, diundang ke organisasi, atau mendekati tenggat, kami akan memberi tahu di sini."
+                        title={filter === 'all' ? 'Tidak ada notifikasi' : 'Tidak ada notifikasi di filter ini'}
+                        description={
+                            filter === 'all'
+                                ? 'Saat Anda ditugaskan, diundang ke organisasi, atau mendekati tenggat, kami akan memberi tahu di sini.'
+                                : 'Coba pilih filter lain atau kembali ke semua notifikasi.'
+                        }
                     />
                 </div>
             ) : (

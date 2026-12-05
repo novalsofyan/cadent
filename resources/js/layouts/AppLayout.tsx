@@ -18,7 +18,7 @@ import {
 } from '../components/Icons';
 import { Avatar, Badge, cn } from '../components/ui';
 import { timeAgo } from '../lib/format';
-import { markAllNotificationsRead, markNotificationRead } from '../lib/notifications';
+import { markAllNotificationsRead, openNotification } from '../lib/notifications';
 import type { Notification, SharedProps } from '../types';
 
 const navigation = [
@@ -322,7 +322,7 @@ function NotificationRow({ notification, onOpen }: { notification: Notification;
             type="button"
             onClick={() => {
                 onOpen();
-                markNotificationRead(notification);
+                openNotification(notification);
             }}
             className={cn(
                 'flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50',
