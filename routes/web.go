@@ -21,10 +21,13 @@ import (
 	"app/handlers/notifications"
 	"app/handlers/notificationsreadall"
 	"app/handlers/organizationinvitations"
+	"app/handlers/organizationmembers"
+	"app/handlers/organizationroles"
 	"app/handlers/organizations"
 	"app/handlers/passwords"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
+	"app/handlers/subtasks"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -59,6 +62,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/cards/{card}/completion", cardcompletions.Destroy)
 		route.Put("/cards/{card}/assignees", cardassignees.Update)
 		route.Put("/cards/{card}/dependencies", carddependencies.Update)
+		route.Post("/cards/{card}/subtasks", subtasks.Store)
+		route.Patch("/subtasks/{subtask}", subtasks.Update)
+		route.Delete("/subtasks/{subtask}", subtasks.Destroy)
 		route.Post("/cards/{card}/comments", cardcomments.Store)
 		route.Delete("/comments/{comment}", cardcomments.Destroy)
 
@@ -70,6 +76,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/organizations/{organization}/invitations", organizationinvitations.Store)
 		route.Delete("/organizations/{organization}/invitations/{invitation}", organizationinvitations.Destroy)
 		route.Patch("/invitations/{invitation}", invitations.Update)
+		route.Post("/organizations/{organization}/roles", organizationroles.Store)
+		route.Patch("/organizations/{organization}/roles/{role}", organizationroles.Update)
+		route.Delete("/organizations/{organization}/roles/{role}", organizationroles.Destroy)
+		route.Put("/organizations/{organization}/members/{member}/role", organizationmembers.Update)
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
 		route.Patch("/notifications/{notification}", notifications.Update)

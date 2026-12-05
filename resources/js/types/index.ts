@@ -5,6 +5,22 @@ export interface User {
     email_verified_at: string | null;
 }
 
+export interface OrganizationRole {
+    id: number;
+    organization_id: number;
+    name: string;
+    can_invite: boolean;
+    can_assign: boolean;
+    can_manage_tasks: boolean;
+}
+
+export interface OrganizationPermissions {
+    owner: boolean;
+    can_invite: boolean;
+    can_assign: boolean;
+    can_manage_tasks: boolean;
+}
+
 export interface Organization {
     id: number;
     user_id: number;
@@ -12,6 +28,7 @@ export interface Organization {
     created_at: string;
     owner?: User;
     members?: User[];
+    roles?: OrganizationRole[];
     members_count?: number;
     boards_count?: number;
 }
@@ -71,6 +88,16 @@ export interface Comment {
     user?: User;
 }
 
+export interface Subtask {
+    id: number;
+    card_id: number;
+    title: string;
+    position: number;
+    completed_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface Card {
     id: number;
     board_column_id: number;
@@ -82,6 +109,7 @@ export interface Card {
     completed_at: string | null;
     assignees?: User[];
     dependencies?: Card[];
+    subtasks?: Subtask[];
     comments?: Comment[];
     comments_count?: number;
 }

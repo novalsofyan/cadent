@@ -28,7 +28,7 @@ func Update(r *web.Request) *web.Response {
 
 	board := card.Column.Board
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, board)); err != nil {
+	if err := auth.Authorize(r, policies.AssignCards(r, board)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -40,6 +40,14 @@ func Update(r *web.Request) *web.Response {
 	userIDs := uniqueIDs(form.UserIDs)
 	if err := validateAssignees(r, board, userIDs); err != nil {
 		return web.Fail(err)
+	}
+
+	members, err := actions.BoardMemberIDs(r, board)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(members) > 1 && len(userIDs) == 0 {
+		return web.Invalid("user_ids", "Pilih minimal satu anggota untuk ditugaskan.")
 	}
 
 	changes, err := model.Sync(r, &card, "assignees", userIDs)

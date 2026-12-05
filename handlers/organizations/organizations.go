@@ -64,6 +64,9 @@ func Show(r *web.Request) *web.Response {
 	organization, err := model.Query[models.Organization]().
 		With("owner").
 		With("members").
+		WithQuery("roles", func(q *model.Builder[models.OrganizationRole]) *model.Builder[models.OrganizationRole] {
+			return q.OrderBy("name").OrderBy("id")
+		}).
 		WithCount("members").
 		FromRoute(r, "organization")
 	if err != nil {
@@ -71,6 +74,18 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	if err := auth.Authorize(r, policies.ViewOrganization(r, &organization)); err != nil {
+		return web.Fail(err)
+	}
+
+	user := models.CurrentUser(r)
+
+	permissions, err := models.PermissionsFor(r, organization.ID, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	memberRoles, err := models.MemberRoles(r, organization.ID)
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -97,7 +112,9 @@ func Show(r *web.Request) *web.Response {
 		"organization": organization,
 		"boards":       boards,
 		"invitations":  invitations,
-		"isOwner":      organization.UserID == models.CurrentUser(r).ID,
+		"memberRoles":  memberRoles,
+		"permissions":  permissions,
+		"isOwner":      permissions.Owner,
 	})
 }
 

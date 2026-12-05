@@ -8,6 +8,7 @@ import {
     IconChevronRight,
     IconMail,
     IconPlus,
+    IconShield,
     IconTrash,
     IconUsers,
     IconX,
@@ -16,16 +17,26 @@ import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner, cn, us
 import AppLayout from '../../layouts/AppLayout';
 import { temporaryID } from '../../lib/board';
 import { avatarClass, formatDate, initials } from '../../lib/format';
-import type { BoardSummary, Organization, OrganizationInvitation, SharedProps } from '../../types';
+import type {
+    BoardSummary,
+    Organization,
+    OrganizationInvitation,
+    OrganizationPermissions,
+    OrganizationRole,
+    SharedProps,
+    User,
+} from '../../types';
 
 type ShowProps = {
     organization: Organization;
     boards: BoardSummary[];
     invitations: OrganizationInvitation[];
+    memberRoles: Record<number, number>;
+    permissions: OrganizationPermissions;
     isOwner: boolean;
 };
 
-export default function Show({ organization, boards, invitations, isOwner }: ShowProps) {
+export default function Show({ organization, boards, invitations, memberRoles, permissions, isOwner }: ShowProps) {
     const [createBoardOpen, setCreateBoardOpen] = useState(false);
     const { confirm, dialog } = useConfirm();
 
@@ -158,17 +169,20 @@ export default function Show({ organization, boards, invitations, isOwner }: Sho
 
                         <ul className="mt-3 space-y-2.5">
                             {(organization.members ?? []).map((member) => (
-                                <li key={member.id} className="flex items-center gap-3">
-                                    <Avatar user={member} />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-semibold text-slate-800">{member.name}</p>
-                                        <p className="truncate text-xs text-slate-500">{member.email}</p>
-                                    </div>
-                                    {member.id === organization.user_id && <Badge tone="emerald">Pemilik</Badge>}
-                                </li>
+                                <MemberRow
+                                    key={member.id}
+                                    member={member}
+                                    organization={organization}
+                                    roles={organization.roles ?? []}
+                                    roleID={memberRoles[member.id]}
+                                    isOwner={isOwner}
+                                    isOrganizationOwner={member.id === organization.user_id}
+                                />
                             ))}
                         </ul>
                     </section>
+
+                    {isOwner && <RoleManager organization={organization} roles={organization.roles ?? []} />}
 
                     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="flex items-center gap-2">
@@ -176,15 +190,15 @@ export default function Show({ organization, boards, invitations, isOwner }: Sho
                             <h2 className="text-sm font-bold text-slate-800">Undang anggota</h2>
                         </div>
 
-                        {isOwner ? (
+                        {permissions.can_invite ? (
                             <InviteForm organizationId={organization.id} />
                         ) : (
                             <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                                Hanya pemilik organisasi yang dapat mengundang anggota baru.
+                                Peran Anda tidak memiliki izin mengundang anggota baru.
                             </p>
                         )}
 
-                        {isOwner && invitations.length > 0 && (
+                        {permissions.can_invite && invitations.length > 0 && (
                             <div className="mt-4 border-t border-slate-100 pt-3">
                                 <p className="text-[10px] font-bold tracking-[0.14em] text-slate-400 uppercase">
                                     Menunggu jawaban
@@ -294,6 +308,194 @@ function InviteForm({ organizationId }: { organizationId: number }) {
                 Pengguna harus sudah memiliki akun. Undangan muncul di menu Notifikasi mereka.
             </p>
         </form>
+    );
+}
+
+function MemberRow({
+    member,
+    organization,
+    roles,
+    roleID,
+    isOwner,
+    isOrganizationOwner,
+}: {
+    member: User;
+    organization: Organization;
+    roles: OrganizationRole[];
+    roleID?: number;
+    isOwner: boolean;
+    isOrganizationOwner: boolean;
+}) {
+    const role = roles.find((item) => item.id === roleID);
+
+    function assign(value: number) {
+        router
+            .optimistic<ShowProps>((props) => ({
+                memberRoles: { ...props.memberRoles, [member.id]: value },
+            }))
+            .put(
+                `/organizations/${organization.id}/members/${member.id}/role`,
+                { role_id: value },
+                { preserveScroll: true },
+            );
+    }
+
+    return (
+        <li className="flex items-center gap-3">
+            <Avatar user={member} />
+            <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-800">{member.name}</p>
+                <p className="truncate text-xs text-slate-500">{member.email}</p>
+            </div>
+
+            {isOrganizationOwner ? (
+                <Badge tone="emerald">Pemilik</Badge>
+            ) : isOwner ? (
+                <select
+                    value={roleID ?? 0}
+                    onChange={(event) => assign(Number(event.target.value))}
+                    aria-label={`Peran ${member.name}`}
+                    className="max-w-28 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 focus:border-emerald-400 focus:outline-none"
+                >
+                    <option value={0}>Tanpa peran</option>
+                    {roles.map((item) => (
+                        <option key={item.id} value={item.id}>
+                            {item.name}
+                        </option>
+                    ))}
+                </select>
+            ) : role ? (
+                <Badge tone="violet">{role.name}</Badge>
+            ) : (
+                <Badge tone="slate">Anggota</Badge>
+            )}
+        </li>
+    );
+}
+
+function RoleManager({ organization, roles }: { organization: Organization; roles: OrganizationRole[] }) {
+    const form = useForm({
+        name: '',
+        can_invite: false,
+        can_assign: false,
+        can_manage_tasks: false,
+    });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.post(`/organizations/${organization.id}/roles`, {
+            preserveScroll: true,
+            onSuccess: () => form.reset(),
+        });
+    }
+
+    function destroy(role: OrganizationRole) {
+        router
+            .optimistic<ShowProps>((props) => ({
+                organization: {
+                    ...props.organization,
+                    roles: (props.organization.roles ?? []).filter((item) => item.id !== role.id),
+                },
+            }))
+            .delete(`/organizations/${organization.id}/roles/${role.id}`, { preserveScroll: true });
+    }
+
+    return (
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-2">
+                <IconShield className="size-4 text-emerald-500" />
+                <h2 className="text-sm font-bold text-slate-800">Peran</h2>
+                <Badge tone="slate" className="ml-auto">
+                    {roles.length}
+                </Badge>
+            </div>
+
+            <ul className="mt-3 space-y-2">
+                {roles.map((role) => (
+                    <li key={role.id} className="rounded-xl bg-slate-50 px-2.5 py-2">
+                        <div className="flex items-center gap-2">
+                            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">{role.name}</p>
+                            <button
+                                type="button"
+                                onClick={() => destroy(role)}
+                                aria-label={`Hapus peran ${role.name}`}
+                                className="flex size-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-rose-600"
+                            >
+                                <IconX className="size-3.5" />
+                            </button>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                            {role.can_invite && <Badge tone="sky">Undang</Badge>}
+                            {role.can_assign && <Badge tone="violet">Tugaskan</Badge>}
+                            {role.can_manage_tasks && <Badge tone="emerald">Kelola tugas</Badge>}
+                            {!role.can_invite && !role.can_assign && !role.can_manage_tasks && (
+                                <Badge tone="slate">Hanya lihat</Badge>
+                            )}
+                        </div>
+                    </li>
+                ))}
+                {roles.length === 0 && (
+                    <li className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+                        Belum ada peran. Buat peran untuk memberi izin ke anggota.
+                    </li>
+                )}
+            </ul>
+
+            <form onSubmit={submit} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                <Input
+                    value={form.data.name}
+                    onChange={(event) => form.setData('name', event.target.value)}
+                    placeholder="Nama peran, mis. Pengelola"
+                    className="py-2 text-sm"
+                />
+                {form.errors.name && <p className="text-xs font-medium text-rose-600">{form.errors.name}</p>}
+
+                <div className="space-y-1.5">
+                    <PermissionCheck
+                        label="Bisa mengundang anggota"
+                        checked={form.data.can_invite}
+                        onChange={(value) => form.setData('can_invite', value)}
+                    />
+                    <PermissionCheck
+                        label="Bisa menugaskan tugas"
+                        checked={form.data.can_assign}
+                        onChange={(value) => form.setData('can_assign', value)}
+                    />
+                    <PermissionCheck
+                        label="Bisa mengubah progress & tugas"
+                        checked={form.data.can_manage_tasks}
+                        onChange={(value) => form.setData('can_manage_tasks', value)}
+                    />
+                </div>
+
+                <Button type="submit" disabled={form.processing} className="w-full">
+                    {form.processing ? <Spinner /> : <IconPlus className="size-4" />}
+                    Tambah peran
+                </Button>
+            </form>
+        </section>
+    );
+}
+
+function PermissionCheck({
+    label,
+    checked,
+    onChange,
+}: {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    return (
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => onChange(event.target.checked)}
+                className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            {label}
+        </label>
     );
 }
 

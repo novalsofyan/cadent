@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -11,7 +12,7 @@ import (
 	"app/models"
 )
 
-func CreateCard(ctx context.Context, column *models.BoardColumn, title, description string, startDate, dueDate *date.Date) (*models.Card, error) {
+func CreateCard(ctx context.Context, column *models.BoardColumn, creatorID int64, title, description string, startDate, dueDate *date.Date) (*models.Card, error) {
 	position, err := nextCardPosition(ctx, column.ID)
 	if err != nil {
 		return nil, err
@@ -25,11 +26,51 @@ func CreateCard(ctx context.Context, column *models.BoardColumn, title, descript
 		StartDate:     startDate,
 		DueDate:       dueDate,
 	}
-	if err := model.Create(ctx, &card); err != nil {
+
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if err := model.Create(ctx, &card); err != nil {
+			return err
+		}
+
+		assignee, err := defaultAssignee(ctx, column.Board, creatorID)
+		if err != nil {
+			return err
+		}
+		if assignee == 0 {
+			return nil
+		}
+
+		return model.Attach(ctx, &card, "assignees", assignee)
+	})
+	if err != nil {
 		return nil, err
 	}
 
 	return &card, nil
+}
+
+// defaultAssignee keeps every card owned by someone: a solo board assigns its
+// only member, while a shared board assigns whoever created the card.
+func defaultAssignee(ctx context.Context, board *models.Board, creatorID int64) (int64, error) {
+	if board == nil {
+		return 0, nil
+	}
+
+	members, err := BoardMemberIDs(ctx, board)
+	if err != nil {
+		return 0, err
+	}
+
+	switch {
+	case len(members) == 1:
+		return members[0], nil
+	case slices.Contains(members, creatorID):
+		return creatorID, nil
+	case len(members) > 1:
+		return members[0], nil
+	default:
+		return 0, nil
+	}
 }
 
 func CompleteCard(ctx context.Context, card *models.Card) error {
@@ -43,6 +84,19 @@ func CompleteCard(ctx context.Context, card *models.Card) error {
 
 	if len(blocking) > 0 {
 		return invalidInput("completed_at", fmt.Sprintf("Selesaikan \"%s\" terlebih dahulu.", blocking[0].Title))
+	}
+
+	openSubtasks, err := model.Related[models.Subtask](card, "subtasks").
+		WhereNull("completed_at").
+		OrderBy("position").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return fmt.Errorf("find open subtasks: %w", err)
+	}
+
+	if len(openSubtasks) > 0 {
+		return invalidInput("completed_at", fmt.Sprintf("Selesaikan sub-tugas \"%s\" terlebih dahulu.", openSubtasks[0].Title))
 	}
 
 	now := date.Now(ctx)

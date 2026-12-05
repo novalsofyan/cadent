@@ -46,21 +46,55 @@ import {
     updateColumn as updateColumnInBoard,
 } from '../../lib/board';
 import { daysUntil, dueMeta, formatDate, timeAgo } from '../../lib/format';
-import type { Board, BoardColumn, Card, Comment, SharedProps, User } from '../../types';
+import type {
+    Board,
+    BoardColumn,
+    Card,
+    Comment,
+    OrganizationPermissions,
+    SharedProps,
+    Subtask,
+    User,
+} from '../../types';
 
-type ShowProps = { board: Board; members: User[] };
+type ShowProps = {
+    board: Board;
+    members: User[];
+    permissions: OrganizationPermissions;
+    canManageBoard: boolean;
+    canAssign: boolean;
+    canManageTasks: boolean;
+};
 
-export default function Show({ board, members }: ShowProps) {
+type BoardFilter = 'all' | 'mine' | 'others';
+
+export default function Show({ board, members, canManageBoard, canAssign, canManageTasks }: ShowProps) {
     const page = usePage<SharedProps>();
     const [draggingId, setDraggingId] = useState<number | null>(null);
     const [activeCardId, setActiveCardId] = useState<number | null>(() => cardIdFromUrl(page.url));
+    const [filter, setFilter] = useState<BoardFilter>('all');
     const { confirm, dialog } = useConfirm();
+
+    const myID = page.props.auth.user?.id;
 
     const cards = board.columns.flatMap((column) => column.cards);
     const completed = cards.filter((card) => card.completed_at !== null).length;
     const overdue = cards.filter((card) => !card.completed_at && card.due_date && daysUntil(card.due_date) < 0).length;
 
     const activeCard = activeCardId === null ? null : (cards.find((card) => card.id === activeCardId) ?? null);
+
+    function matchesFilter(card: Card): boolean {
+        if (filter === 'all') return true;
+
+        const assignedToMe = (card.assignees ?? []).some((assignee) => assignee.id === myID);
+
+        return filter === 'mine' ? assignedToMe : !assignedToMe;
+    }
+
+    const visibleColumns = board.columns.map((column) => ({
+        ...column,
+        cards: column.cards.filter(matchesFilter),
+    }));
 
     function moveCard(cardId: number, columnId: number, position: number) {
         router
@@ -119,7 +153,7 @@ export default function Show({ board, members }: ShowProps) {
             <div className="mt-1.5 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <BoardTitle board={board} />
+                        <BoardTitle board={board} editable={canManageBoard} />
                         {board.organization ? (
                             <Link href={`/organizations/${board.organization.id}`} prefetch="hover">
                                 <Badge tone="violet">
@@ -150,24 +184,67 @@ export default function Show({ board, members }: ShowProps) {
                     </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                    <Button variant="secondary" onClick={() => void destroyBoard()}>
-                        <IconTrash className="size-4" />
-                        Hapus papan
-                    </Button>
-                </div>
+                {canManageBoard && (
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Button variant="secondary" onClick={() => void destroyBoard()}>
+                            <IconTrash className="size-4" />
+                            Hapus papan
+                        </Button>
+                    </div>
+                )}
             </div>
 
             <div className="mt-2 max-w-md">
                 <ProgressBar value={completed} total={cards.length} />
             </div>
 
+            <div className="mt-3 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter tugas">
+                {(
+                    [
+                        { id: 'all', label: 'Semua tugas' },
+                        { id: 'mine', label: 'Untuk saya' },
+                        { id: 'others', label: 'Bukan untuk saya' },
+                    ] as const
+                ).map((tab) => {
+                    const count =
+                        tab.id === 'all'
+                            ? cards.length
+                            : cards.filter((card) => {
+                                  const assignedToMe = (card.assignees ?? []).some((assignee) => assignee.id === myID);
+                                  return tab.id === 'mine' ? assignedToMe : !assignedToMe;
+                              }).length;
+
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={filter === tab.id}
+                            onClick={() => setFilter(tab.id)}
+                            className={cn(
+                                'flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition',
+                                filter === tab.id
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800',
+                            )}
+                        >
+                            {tab.label}
+                            <span className="rounded-full bg-white/70 px-1.5 text-[10px] font-bold text-slate-500">
+                                {count}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+
             <div className="thin-scrollbar -mx-4 mt-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
                 <div className="flex snap-x snap-mandatory items-start gap-4">
-                    {board.columns.map((column) => (
+                    {visibleColumns.map((column) => (
                         <ColumnView
                             key={column.id}
                             column={column}
+                            draggable={filter === 'all'}
+                            canManageTasks={canManageTasks}
                             draggingId={draggingId}
                             onDragStart={setDraggingId}
                             onDragEnd={() => setDraggingId(null)}
@@ -180,7 +257,7 @@ export default function Show({ board, members }: ShowProps) {
                         />
                     ))}
 
-                    <AddColumn boardId={board.id} />
+                    {canManageTasks && <AddColumn boardId={board.id} />}
                 </div>
             </div>
 
@@ -190,6 +267,8 @@ export default function Show({ board, members }: ShowProps) {
                     card={activeCard}
                     members={members}
                     columns={board.columns}
+                    canAssign={canAssign}
+                    canManageTasks={canManageTasks}
                     onClose={() => setActiveCardId(null)}
                 />
             )}
@@ -209,10 +288,15 @@ function cardIdFromUrl(url: string): number | null {
     return Number.isFinite(parsed) ? parsed : null;
 }
 
-function BoardTitle({ board }: { board: Board }) {
+function BoardTitle({ board, editable }: { board: Board; editable: boolean }) {
     const [name, setName] = useState(board.name);
 
     function save() {
+        if (!editable) {
+            setName(board.name);
+            return;
+        }
+
         const trimmed = name.trim();
         if (trimmed === '' || trimmed === board.name) {
             setName(board.name);
@@ -226,6 +310,14 @@ function BoardTitle({ board }: { board: Board }) {
                 { name: trimmed },
                 { preserveScroll: true, onError: () => setName(board.name) },
             );
+    }
+
+    if (!editable) {
+        return (
+            <h1 className="min-w-0 max-w-full truncate px-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                {board.name}
+            </h1>
+        );
     }
 
     return (
@@ -246,6 +338,8 @@ const columnAccent = ['bg-emerald-400', 'bg-amber-400', 'bg-sky-400', 'bg-emeral
 
 function ColumnView({
     column,
+    draggable,
+    canManageTasks,
     draggingId,
     onDragStart,
     onDragEnd,
@@ -254,6 +348,8 @@ function ColumnView({
     onDestroy,
 }: {
     column: BoardColumn;
+    draggable: boolean;
+    canManageTasks: boolean;
     draggingId: number | null;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
@@ -284,18 +380,20 @@ function ColumnView({
                 <span
                     className={cn('size-2 shrink-0 rounded-full', columnAccent[column.position % columnAccent.length])}
                 />
-                <ColumnName column={column} />
+                <ColumnName column={column} editable={canManageTasks} />
                 <span className="flex size-6 items-center justify-center rounded-lg bg-white/80 text-[11px] font-bold text-slate-500">
                     {column.cards.length}
                 </span>
-                <button
-                    type="button"
-                    onClick={onDestroy}
-                    aria-label={`Hapus kolom ${column.name}`}
-                    className="flex size-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-rose-600"
-                >
-                    <IconX className="size-4" />
-                </button>
+                {canManageTasks && (
+                    <button
+                        type="button"
+                        onClick={onDestroy}
+                        aria-label={`Hapus kolom ${column.name}`}
+                        className="flex size-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-rose-600"
+                    >
+                        <IconX className="size-4" />
+                    </button>
+                )}
             </header>
 
             <div className="mt-3 flex flex-col gap-2">
@@ -303,6 +401,8 @@ function ColumnView({
                     <CardItem
                         key={card.id}
                         card={card}
+                        draggable={draggable}
+                        canManageTasks={canManageTasks}
                         dragging={draggingId === card.id}
                         onDragStart={onDragStart}
                         onDragEnd={onDragEnd}
@@ -318,15 +418,20 @@ function ColumnView({
                 )}
             </div>
 
-            <AddCard columnId={column.id} />
+            {canManageTasks && <AddCard columnId={column.id} />}
         </section>
     );
 }
 
-function ColumnName({ column }: { column: BoardColumn }) {
+function ColumnName({ column, editable }: { column: BoardColumn; editable: boolean }) {
     const [name, setName] = useState(column.name);
 
     function save() {
+        if (!editable) {
+            setName(column.name);
+            return;
+        }
+
         const trimmed = name.trim();
         if (trimmed === '' || trimmed === column.name) {
             setName(column.name);
@@ -340,6 +445,14 @@ function ColumnName({ column }: { column: BoardColumn }) {
                 { name: trimmed },
                 { preserveScroll: true, preserveState: true, onError: () => setName(column.name) },
             );
+    }
+
+    if (!editable) {
+        return (
+            <span className="min-w-0 flex-1 truncate px-1 py-0.5 text-sm font-bold tracking-wide text-slate-700 uppercase">
+                {column.name}
+            </span>
+        );
     }
 
     return (
@@ -358,6 +471,8 @@ function ColumnName({ column }: { column: BoardColumn }) {
 
 function CardItem({
     card,
+    draggable,
+    canManageTasks,
     dragging,
     onDragStart,
     onDragEnd,
@@ -365,6 +480,8 @@ function CardItem({
     onOpen,
 }: {
     card: Card;
+    draggable: boolean;
+    canManageTasks: boolean;
     dragging: boolean;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
@@ -372,11 +489,16 @@ function CardItem({
     onOpen: () => void;
 }) {
     const due = dueMeta(card.due_date, card.completed_at);
-    const blocked = (card.dependencies ?? []).some((dependency) => !dependency.completed_at);
+    const subtasks = card.subtasks ?? [];
+    const doneSubtasks = subtasks.filter((subtask) => subtask.completed_at !== null).length;
+    const blocked =
+        (card.dependencies ?? []).some((dependency) => !dependency.completed_at) ||
+        subtasks.some((subtask) => subtask.completed_at === null);
     const assignees = card.assignees ?? [];
 
     function toggleComplete(event: MouseEvent) {
         event.stopPropagation();
+        if (!canManageTasks) return;
 
         if (card.completed_at) {
             router
@@ -399,8 +521,9 @@ function CardItem({
 
     return (
         <article
-            draggable
+            draggable={draggable}
             onDragStart={(event) => {
+                if (!draggable) return;
                 event.dataTransfer.effectAllowed = 'move';
                 onDragStart(card.id);
             }}
@@ -421,6 +544,7 @@ function CardItem({
                 <button
                     type="button"
                     onClick={toggleComplete}
+                    disabled={!canManageTasks}
                     aria-label={card.completed_at ? 'Buka kembali tugas' : 'Tandai selesai'}
                     className={cn(
                         'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full transition',
@@ -429,6 +553,7 @@ function CardItem({
                             : blocked
                               ? 'text-amber-500'
                               : 'text-slate-300 hover:text-emerald-500',
+                        !canManageTasks && 'cursor-default opacity-60',
                     )}
                 >
                     {card.completed_at ? (
@@ -471,6 +596,12 @@ function CardItem({
                             >
                                 <IconCalendar className="size-3" />
                                 {due.label}
+                            </Badge>
+                        )}
+                        {subtasks.length > 0 && (
+                            <Badge tone={doneSubtasks === subtasks.length ? 'emerald' : 'slate'}>
+                                <IconCheckCircle className="size-3" />
+                                {doneSubtasks}/{subtasks.length} sub-tugas
                             </Badge>
                         )}
                         {blocked && !card.completed_at && (
@@ -667,11 +798,15 @@ function CardDialog({
     card,
     members,
     columns,
+    canAssign,
+    canManageTasks,
     onClose,
 }: {
     card: Card;
     members: User[];
     columns: BoardColumn[];
+    canAssign: boolean;
+    canManageTasks: boolean;
     onClose: () => void;
 }) {
     const { auth } = usePage<SharedProps>().props;
@@ -679,6 +814,7 @@ function CardDialog({
     const [assignees, setAssignees] = useState<number[]>((card.assignees ?? []).map((user) => user.id));
     const [dependencies, setDependencies] = useState<number[]>((card.dependencies ?? []).map((item) => item.id));
     const [pane, setPane] = useState<'details' | 'komentar'>('details');
+    const subtaskForm = useForm({ title: '' });
 
     const form = useForm({
         title: card.title,
@@ -689,6 +825,8 @@ function CardDialog({
     const commentForm = useForm({ body: '' });
 
     const comments = card.comments ?? [];
+    const subtasks = card.subtasks ?? [];
+    const openSubtasks = subtasks.filter((subtask) => subtask.completed_at === null);
     const currentColumn = columns.find((column) => column.id === card.board_column_id);
     const blocking = (card.dependencies ?? []).filter((dependency) => !dependency.completed_at);
     const due = dueMeta(card.due_date, card.completed_at);
@@ -698,6 +836,7 @@ function CardDialog({
 
     function saveDetails(event: FormEvent) {
         event.preventDefault();
+        if (!canManageTasks) return;
 
         if (form.data.title.trim() !== '') {
             form.optimistic<ShowProps>((props) => ({
@@ -719,6 +858,8 @@ function CardDialog({
     }
 
     function toggleComplete() {
+        if (!canManageTasks) return;
+
         if (card.completed_at) {
             router
                 .optimistic<ShowProps>((props) => ({
@@ -739,6 +880,8 @@ function CardDialog({
     }
 
     function toggleAssignee(userId: number) {
+        if (!canAssign) return;
+
         const next = assignees.includes(userId) ? assignees.filter((id) => id !== userId) : [...assignees, userId];
         setAssignees(next);
 
@@ -761,6 +904,8 @@ function CardDialog({
     }
 
     function toggleDependency(cardId: number) {
+        if (!canManageTasks) return;
+
         const next = dependencies.includes(cardId)
             ? dependencies.filter((id) => id !== cardId)
             : [...dependencies, cardId];
@@ -787,8 +932,66 @@ function CardDialog({
             );
     }
 
+    function syncSubtasks(next: Subtask[]) {
+        router.optimistic<ShowProps>((props) => ({
+            board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, subtasks: next })),
+        }));
+    }
+
+    function addSubtask(event: FormEvent) {
+        event.preventDefault();
+        if (!canManageTasks) return;
+
+        const title = subtaskForm.data.title.trim();
+        if (title === '') return;
+
+        const subtask: Subtask = {
+            id: temporaryID(),
+            card_id: card.id,
+            title,
+            position: subtasks.length,
+            completed_at: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+        };
+
+        syncSubtasks([...subtasks, subtask]);
+
+        subtaskForm.post(`/cards/${card.id}/subtasks`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => subtaskForm.reset(),
+        });
+    }
+
+    function toggleSubtask(subtask: Subtask) {
+        if (!canManageTasks) return;
+
+        const completed = subtask.completed_at === null;
+        const next = subtasks.map((item) =>
+            item.id === subtask.id ? { ...item, completed_at: completed ? new Date().toISOString() : null } : item,
+        );
+
+        syncSubtasks(next);
+
+        router.patch(
+            `/subtasks/${subtask.id}`,
+            { title: subtask.title, completed },
+            { preserveScroll: true, preserveState: true },
+        );
+    }
+
+    async function destroySubtask(subtask: Subtask) {
+        const confirmed = await confirm(`Sub-tugas "${subtask.title}" akan dihapus.`, { title: 'Hapus sub-tugas?' });
+        if (!confirmed) return;
+
+        syncSubtasks(subtasks.filter((item) => item.id !== subtask.id));
+
+        router.delete(`/subtasks/${subtask.id}`, { preserveScroll: true, preserveState: true });
+    }
+
     function moveTo(columnId: number) {
-        if (columnId === card.board_column_id) return;
+        if (!canManageTasks || columnId === card.board_column_id) return;
 
         router
             .optimistic<ShowProps>((props) => ({
@@ -872,19 +1075,21 @@ function CardDialog({
                             <button
                                 type="button"
                                 onClick={toggleComplete}
+                                disabled={!canManageTasks}
                                 aria-label={card.completed_at ? 'Buka kembali tugas' : 'Tandai selesai'}
                                 className={cn(
                                     'mt-1 flex size-8 shrink-0 items-center justify-center rounded-full transition',
                                     card.completed_at
                                         ? 'bg-emerald-50 text-emerald-600'
-                                        : blocking.length > 0
+                                        : blocking.length > 0 || openSubtasks.length > 0
                                           ? 'bg-amber-50 text-amber-600'
                                           : 'bg-slate-100 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600',
+                                    !canManageTasks && 'cursor-default opacity-60',
                                 )}
                             >
                                 {card.completed_at ? (
                                     <IconCheckCircle className="size-5" />
-                                ) : blocking.length > 0 ? (
+                                ) : blocking.length > 0 || openSubtasks.length > 0 ? (
                                     <IconLock className="size-4" />
                                 ) : (
                                     <IconCircle className="size-5" />
@@ -936,15 +1141,18 @@ function CardDialog({
                             </Button>
                         </div>
 
-                        {blocking.length > 0 && !card.completed_at && (
+                        {(blocking.length > 0 || openSubtasks.length > 0) && !card.completed_at && (
                             <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                                 <IconLock className="mt-0.5 size-4 shrink-0" />
                                 <span>
-                                    Menunggu{' '}
+                                    Selesaikan{' '}
                                     <span className="font-semibold">
-                                        {blocking.map((item) => `"${item.title}"`).join(', ')}
+                                        {[
+                                            ...blocking.map((item) => `"${item.title}"`),
+                                            ...openSubtasks.map((item) => `sub-tugas "${item.title}"`),
+                                        ].join(', ')}
                                     </span>{' '}
-                                    selesai sebelum tugas ini bisa ditandai selesai.
+                                    sebelum tugas ini bisa ditandai selesai.
                                 </span>
                             </div>
                         )}
@@ -1051,6 +1259,20 @@ function CardDialog({
                                         {members.map((member) => {
                                             const selected = assignees.includes(member.id);
 
+                                            if (!canAssign) {
+                                                if (!selected) return null;
+
+                                                return (
+                                                    <span
+                                                        key={member.id}
+                                                        className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 py-1 pr-3 pl-1 text-xs font-semibold text-emerald-700"
+                                                    >
+                                                        <Avatar user={member} />
+                                                        {member.name}
+                                                    </span>
+                                                );
+                                            }
+
                                             return (
                                                 <button
                                                     key={member.id}
@@ -1069,10 +1291,18 @@ function CardDialog({
                                                 </button>
                                             );
                                         })}
+                                        {!canAssign && assignees.length === 0 && (
+                                            <span className="text-xs text-slate-400">Belum ada yang ditugaskan.</span>
+                                        )}
                                     </div>
-                                    {members.length === 1 && (
+                                    {canAssign && members.length === 1 && (
                                         <p className="mt-2 text-xs text-slate-500">
                                             Bagikan papan ke organisasi untuk menugaskan anggota lain.
+                                        </p>
+                                    )}
+                                    {!canAssign && (
+                                        <p className="mt-2 text-xs text-slate-500">
+                                            Peran Anda tidak memiliki izin menugaskan anggota.
                                         </p>
                                     )}
                                 </div>
@@ -1080,86 +1310,191 @@ function CardDialog({
                                 <div>
                                     <div className="mb-2 flex items-center justify-between">
                                         <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                                            Menunggu tugas lain
+                                            Sub-tugas
                                         </p>
                                         <span className="text-[11px] font-medium text-slate-400">
-                                            {dependencies.length} dipilih
+                                            {subtasks.length - openSubtasks.length}/{subtasks.length} selesai
                                         </span>
                                     </div>
 
-                                    {otherCards.length === 0 ? (
-                                        <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
-                                            Belum ada tugas lain di papan ini.
-                                        </p>
-                                    ) : (
-                                        <div className="thin-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                                            {otherCards.map(({ card: candidate, column }) => {
-                                                const selected = dependencies.includes(candidate.id);
+                                    <ul className="space-y-1.5">
+                                        {subtasks.map((subtask) => {
+                                            const done = subtask.completed_at !== null;
 
-                                                return (
-                                                    <label
-                                                        key={candidate.id}
+                                            return (
+                                                <li
+                                                    key={subtask.id}
+                                                    className="group flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleSubtask(subtask)}
+                                                        disabled={!canManageTasks}
+                                                        aria-label={
+                                                            done ? 'Buka sub-tugas' : 'Tandai sub-tugas selesai'
+                                                        }
                                                         className={cn(
-                                                            'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition',
-                                                            selected
-                                                                ? 'border-emerald-200 bg-emerald-50/70'
-                                                                : 'border-slate-200 bg-white hover:bg-slate-50',
+                                                            'flex size-5 shrink-0 items-center justify-center rounded-full transition',
+                                                            done
+                                                                ? 'text-emerald-500'
+                                                                : 'text-slate-300 hover:text-emerald-500',
+                                                            !canManageTasks && 'cursor-default opacity-60',
                                                         )}
                                                     >
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={selected}
-                                                            onChange={() => toggleDependency(candidate.id)}
-                                                            className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                                                        />
-                                                        <span className="min-w-0 flex-1 truncate font-medium text-slate-700">
-                                                            {candidate.title}
-                                                        </span>
-                                                        {candidate.completed_at ? (
-                                                            <Badge tone="emerald">Selesai</Badge>
+                                                        {done ? (
+                                                            <IconCheckCircle className="size-4" />
                                                         ) : (
-                                                            <Badge tone="slate">{column.name}</Badge>
+                                                            <IconCircle className="size-4" />
                                                         )}
-                                                    </label>
-                                                );
-                                            })}
-                                        </div>
+                                                    </button>
+                                                    <span
+                                                        className={cn(
+                                                            'min-w-0 flex-1 truncate text-xs font-medium',
+                                                            done ? 'text-slate-400 line-through' : 'text-slate-700',
+                                                        )}
+                                                    >
+                                                        {subtask.title}
+                                                    </span>
+                                                    {canManageTasks && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void destroySubtask(subtask)}
+                                                            aria-label="Hapus sub-tugas"
+                                                            className="flex size-6 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
+                                                        >
+                                                            <IconX className="size-3.5" />
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+
+                                    {subtasks.length === 0 && (
+                                        <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+                                            Pecah tugas ini menjadi poin-poin kecil yang bisa dicentang.
+                                        </p>
+                                    )}
+
+                                    {canManageTasks && (
+                                        <form onSubmit={addSubtask} className="mt-2 flex gap-2">
+                                            <Input
+                                                value={subtaskForm.data.title}
+                                                onChange={(event) => subtaskForm.setData('title', event.target.value)}
+                                                placeholder="Tambah sub-tugas…"
+                                                className="py-1.5 text-xs"
+                                            />
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={
+                                                    subtaskForm.processing || subtaskForm.data.title.trim() === ''
+                                                }
+                                                className="shrink-0"
+                                            >
+                                                <IconPlus className="size-3.5" />
+                                                Tambah
+                                            </Button>
+                                        </form>
+                                    )}
+                                    {subtaskForm.errors.title && (
+                                        <p className="mt-1 text-xs text-rose-600">{subtaskForm.errors.title}</p>
                                     )}
                                 </div>
 
-                                <Field label="Pindahkan ke kolom" htmlFor="card-column">
-                                    <Select
-                                        id="card-column"
-                                        value={String(card.board_column_id)}
-                                        onChange={(event) => moveTo(Number(event.target.value))}
-                                    >
-                                        {columns.map((column) => (
-                                            <option key={column.id} value={String(column.id)}>
-                                                {column.name}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </Field>
+                                {canManageTasks && (
+                                    <div>
+                                        <div className="mb-2 flex items-center justify-between">
+                                            <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                                                Menunggu tugas lain
+                                            </p>
+                                            <span className="text-[11px] font-medium text-slate-400">
+                                                {dependencies.length} dipilih
+                                            </span>
+                                        </div>
+
+                                        {otherCards.length === 0 ? (
+                                            <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
+                                                Belum ada tugas lain di papan ini.
+                                            </p>
+                                        ) : (
+                                            <div className="thin-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                                                {otherCards.map(({ card: candidate, column }) => {
+                                                    const selected = dependencies.includes(candidate.id);
+
+                                                    return (
+                                                        <label
+                                                            key={candidate.id}
+                                                            className={cn(
+                                                                'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition',
+                                                                selected
+                                                                    ? 'border-emerald-200 bg-emerald-50/70'
+                                                                    : 'border-slate-200 bg-white hover:bg-slate-50',
+                                                            )}
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selected}
+                                                                onChange={() => toggleDependency(candidate.id)}
+                                                                className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                                            />
+                                                            <span className="min-w-0 flex-1 truncate font-medium text-slate-700">
+                                                                {candidate.title}
+                                                            </span>
+                                                            {candidate.completed_at ? (
+                                                                <Badge tone="emerald">Selesai</Badge>
+                                                            ) : (
+                                                                <Badge tone="slate">{column.name}</Badge>
+                                                            )}
+                                                        </label>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {canManageTasks && (
+                                    <Field label="Pindahkan ke kolom" htmlFor="card-column">
+                                        <Select
+                                            id="card-column"
+                                            value={String(card.board_column_id)}
+                                            onChange={(event) => moveTo(Number(event.target.value))}
+                                        >
+                                            {columns.map((column) => (
+                                                <option key={column.id} value={String(column.id)}>
+                                                    {column.name}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                )}
                             </div>
 
                             <footer className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
-                                <button
-                                    type="button"
-                                    onClick={() => void destroyCard()}
-                                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-rose-600"
-                                >
-                                    <IconTrash className="size-4" />
-                                    Hapus tugas
-                                </button>
+                                {canManageTasks ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => void destroyCard()}
+                                        className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-rose-600"
+                                    >
+                                        <IconTrash className="size-4" />
+                                        Hapus tugas
+                                    </button>
+                                ) : (
+                                    <span />
+                                )}
 
                                 <div className="flex items-center gap-2">
                                     <Button type="button" variant="secondary" onClick={onClose}>
                                         Tutup
                                     </Button>
-                                    <Button type="submit" disabled={form.processing}>
-                                        {form.processing && <Spinner />}
-                                        Simpan perubahan
-                                    </Button>
+                                    {canManageTasks && (
+                                        <Button type="submit" disabled={form.processing}>
+                                            {form.processing && <Spinner />}
+                                            Simpan perubahan
+                                        </Button>
+                                    )}
                                 </div>
                             </footer>
                         </form>

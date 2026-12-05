@@ -28,7 +28,7 @@ func Update(r *web.Request) *web.Response {
 
 	board := card.Column.Board
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, board)); err != nil {
 		return web.Fail(err)
 	}
 

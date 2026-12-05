@@ -39,7 +39,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, column.Board)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -53,7 +53,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if _, err := actions.CreateCard(r, &column, form.Title, form.Description, startDate, dueDate); err != nil {
+	user := models.CurrentUser(r)
+	if _, err := actions.CreateCard(r, &column, user.ID, form.Title, form.Description, startDate, dueDate); err != nil {
 		return web.Fail(err)
 	}
 
@@ -66,7 +67,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, card.Column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, card.Column.Board)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -100,7 +101,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, card.Column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, card.Column.Board)); err != nil {
 		return web.Fail(err)
 	}
 

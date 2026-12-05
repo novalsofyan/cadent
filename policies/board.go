@@ -13,27 +13,23 @@ func ViewBoard(ctx context.Context, board *models.Board) auth.Ability[models.Use
 }
 
 func UpdateBoard(ctx context.Context, board *models.Board) auth.Ability[models.User] {
-	return boardMember(ctx, board)
+	return boardOwnerOrOrganizationOwner(ctx, board)
 }
 
 func DeleteBoard(ctx context.Context, board *models.Board) auth.Ability[models.User] {
-	return func(user *models.User) error {
-		if user.ID == board.UserID {
-			return nil
-		}
+	return boardOwnerOrOrganizationOwner(ctx, board)
+}
 
-		if board.OrganizationID != nil {
-			owns, err := ownsOrganization(ctx, user.ID, *board.OrganizationID)
-			if err != nil {
-				return err
-			}
-			if owns {
-				return nil
-			}
-		}
+func AssignCards(ctx context.Context, board *models.Board) auth.Ability[models.User] {
+	return boardPermission(ctx, board, func(permissions models.OrganizationPermissions) bool {
+		return permissions.CanAssign
+	})
+}
 
-		return auth.DenyAsNotFound()
-	}
+func ManageTasks(ctx context.Context, board *models.Board) auth.Ability[models.User] {
+	return boardPermission(ctx, board, func(permissions models.OrganizationPermissions) bool {
+		return permissions.CanManageTasks
+	})
 }
 
 func boardMember(ctx context.Context, board *models.Board) auth.Ability[models.User] {
@@ -55,5 +51,56 @@ func boardMember(ctx context.Context, board *models.Board) auth.Ability[models.U
 		}
 
 		return nil
+	}
+}
+
+func boardOwnerOrOrganizationOwner(ctx context.Context, board *models.Board) auth.Ability[models.User] {
+	return func(user *models.User) error {
+		if user.ID == board.UserID {
+			return nil
+		}
+
+		if board.OrganizationID != nil {
+			owns, err := ownsOrganization(ctx, user.ID, *board.OrganizationID)
+			if err != nil {
+				return err
+			}
+			if owns {
+				return nil
+			}
+		}
+
+		return auth.DenyAsNotFound()
+	}
+}
+
+func boardPermission(ctx context.Context, board *models.Board, allows func(models.OrganizationPermissions) bool) auth.Ability[models.User] {
+	return func(user *models.User) error {
+		if user.ID == board.UserID {
+			return nil
+		}
+
+		if board.OrganizationID == nil {
+			return auth.DenyAsNotFound()
+		}
+
+		member, err := models.IsOrganizationMember(ctx, *board.OrganizationID, user.ID)
+		if err != nil {
+			return err
+		}
+		if !member {
+			return auth.DenyAsNotFound()
+		}
+
+		permissions, err := models.PermissionsFor(ctx, *board.OrganizationID, user.ID)
+		if err != nil {
+			return err
+		}
+
+		if allows(permissions) {
+			return nil
+		}
+
+		return auth.Deny("Anda tidak memiliki izin untuk tindakan ini.")
 	}
 }

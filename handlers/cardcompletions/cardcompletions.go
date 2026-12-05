@@ -16,7 +16,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, card.Column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, card.Column.Board)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -38,7 +38,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.UpdateBoard(r, card.Column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.ManageTasks(r, card.Column.Board)); err != nil {
 		return web.Fail(err)
 	}
 

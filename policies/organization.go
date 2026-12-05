@@ -35,7 +35,30 @@ func DeleteOrganization(organization *models.Organization) auth.Ability[models.U
 	return ownsOrganizationAbility(organization)
 }
 
-func InviteMember(organization *models.Organization) auth.Ability[models.User] {
+func InviteMember(ctx context.Context, organization *models.Organization) auth.Ability[models.User] {
+	return func(user *models.User) error {
+		if user.ID == organization.UserID {
+			return nil
+		}
+
+		member, err := models.IsOrganizationMember(ctx, organization.ID, user.ID)
+		if err != nil {
+			return err
+		}
+		if !member {
+			return auth.DenyAsNotFound()
+		}
+
+		permissions, err := models.PermissionsFor(ctx, organization.ID, user.ID)
+		if err != nil {
+			return err
+		}
+
+		return auth.Allow(permissions.CanInvite)
+	}
+}
+
+func ManageRoles(organization *models.Organization) auth.Ability[models.User] {
 	return ownsOrganizationAbility(organization)
 }
 

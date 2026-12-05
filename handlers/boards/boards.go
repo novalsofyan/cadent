@@ -83,6 +83,9 @@ func Show(r *web.Request) *web.Response {
 					With("assignees").
 					With("dependencies").
 					WithCount("comments").
+					WithQuery("subtasks", func(q *model.Builder[models.Subtask]) *model.Builder[models.Subtask] {
+						return q.OrderBy("position").OrderBy("id")
+					}).
 					WithQuery("comments", func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
 						return q.With("user").OrderBy("created_at").OrderBy("id")
 					})
@@ -102,9 +105,31 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	user := models.CurrentUser(r)
+
+	canManageBoard := user.ID == board.UserID
+	canAssign := canManageBoard
+	canManageTasks := canManageBoard
+	permissions := models.OrganizationPermissions{}
+
+	if board.OrganizationID != nil {
+		permissions, err = models.PermissionsFor(r, *board.OrganizationID, user.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+
+		canManageBoard = canManageBoard || permissions.Owner
+		canAssign = canAssign || permissions.CanAssign
+		canManageTasks = canManageTasks || permissions.CanManageTasks
+	}
+
 	return inertia.Render("Boards/Show", inertia.Props{
-		"board":   board,
-		"members": members,
+		"board":          board,
+		"members":        members,
+		"permissions":    permissions,
+		"canManageBoard": canManageBoard,
+		"canAssign":      canAssign,
+		"canManageTasks": canManageTasks,
 	})
 }
 

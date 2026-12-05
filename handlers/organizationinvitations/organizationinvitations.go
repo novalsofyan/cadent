@@ -29,7 +29,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.InviteMember(&organization)); err != nil {
+	if err := auth.Authorize(r, policies.InviteMember(r, &organization)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -53,7 +53,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.InviteMember(&organization)); err != nil {
+	if err := auth.Authorize(r, policies.InviteMember(r, &organization)); err != nil {
 		return web.Fail(err)
 	}
 
