@@ -37,6 +37,7 @@ import AppLayout from '../../layouts/AppLayout';
 import {
     addCard as addCardToBoard,
     addColumn as addColumnToBoard,
+    isPending,
     moveCard as moveCardInBoard,
     removeCard as removeCardFromBoard,
     removeColumn as removeColumnFromBoard,
@@ -357,10 +358,12 @@ function ColumnView({
     onOpenCard: (cardId: number) => void;
     onDestroy: () => void;
 }) {
-    const isTarget = draggingId !== null && !column.cards.some((card) => card.id === draggingId);
+    const pending = isPending(column);
+    const isTarget = !pending && draggingId !== null && !column.cards.some((card) => card.id === draggingId);
 
     function drop(event: DragEvent) {
         event.preventDefault();
+        if (pending) return;
         onDrop(column.cards.length);
     }
 
@@ -380,11 +383,11 @@ function ColumnView({
                 <span
                     className={cn('size-2 shrink-0 rounded-full', columnAccent[column.position % columnAccent.length])}
                 />
-                <ColumnName column={column} editable={canManageTasks} />
+                <ColumnName column={column} editable={canManageTasks && !pending} />
                 <span className="flex size-6 items-center justify-center rounded-lg bg-white/80 text-[11px] font-bold text-slate-500">
                     {column.cards.length}
                 </span>
-                {canManageTasks && (
+                {canManageTasks && !pending && (
                     <button
                         type="button"
                         onClick={onDestroy}
@@ -418,7 +421,7 @@ function ColumnView({
                 )}
             </div>
 
-            {canManageTasks && <AddCard columnId={column.id} />}
+            {canManageTasks && !pending && <AddCard columnId={column.id} />}
         </section>
     );
 }
@@ -488,6 +491,8 @@ function CardItem({
     onDropPosition: () => void;
     onOpen: () => void;
 }) {
+    const pending = isPending(card);
+    const [completing, setCompleting] = useState(false);
     const due = dueMeta(card.due_date, card.completed_at);
     const subtasks = card.subtasks ?? [];
     const doneSubtasks = subtasks.filter((subtask) => subtask.completed_at !== null).length;
@@ -498,14 +503,20 @@ function CardItem({
 
     function toggleComplete(event: MouseEvent) {
         event.stopPropagation();
-        if (!canManageTasks) return;
+        if (!canManageTasks || pending || completing) return;
+
+        setCompleting(true);
 
         if (card.completed_at) {
             router
                 .optimistic<ShowProps>((props) => ({
                     board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, completed_at: null })),
                 }))
-                .delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+                .delete(`/cards/${card.id}/completion`, {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onFinish: () => setCompleting(false),
+                });
             return;
         }
 
@@ -516,14 +527,22 @@ function CardItem({
                     completed_at: new Date().toISOString(),
                 })),
             }))
-            .post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+            .post(
+                `/cards/${card.id}/completion`,
+                {},
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onFinish: () => setCompleting(false),
+                },
+            );
     }
 
     return (
         <article
-            draggable={draggable}
+            draggable={draggable && !pending}
             onDragStart={(event) => {
-                if (!draggable) return;
+                if (!draggable || pending) return;
                 event.dataTransfer.effectAllowed = 'move';
                 onDragStart(card.id);
             }}
@@ -533,9 +552,12 @@ function CardItem({
                 event.preventDefault();
                 onDropPosition();
             }}
-            onClick={onOpen}
+            onClick={() => {
+                if (!pending) onOpen();
+            }}
             className={cn(
-                'group relative cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150 hover:border-emerald-300 active:cursor-grabbing',
+                'group relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150',
+                pending ? 'cursor-wait opacity-80' : 'cursor-pointer hover:border-emerald-300 active:cursor-grabbing',
                 card.completed_at && 'bg-white/70',
                 dragging && 'rotate-1 opacity-40',
             )}
@@ -544,7 +566,7 @@ function CardItem({
                 <button
                     type="button"
                     onClick={toggleComplete}
-                    disabled={!canManageTasks}
+                    disabled={!canManageTasks || pending}
                     aria-label={card.completed_at ? 'Buka kembali tugas' : 'Tandai selesai'}
                     className={cn(
                         'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full transition',
@@ -553,10 +575,12 @@ function CardItem({
                             : blocked
                               ? 'text-amber-500'
                               : 'text-slate-300 hover:text-emerald-500',
-                        !canManageTasks && 'cursor-default opacity-60',
+                        (!canManageTasks || pending) && 'cursor-default opacity-60',
                     )}
                 >
-                    {card.completed_at ? (
+                    {pending ? (
+                        <Spinner className="size-4" />
+                    ) : card.completed_at ? (
                         <IconCheckCircle className="size-5" />
                     ) : blocked ? (
                         <IconLock className="size-4" />
@@ -582,6 +606,7 @@ function CardItem({
                     )}
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {pending && <Badge tone="slate">Menyimpan…</Badge>}
                         {due && (
                             <Badge
                                 tone={
@@ -813,6 +838,9 @@ function CardDialog({
     const { confirm, dialog } = useConfirm();
     const [assignees, setAssignees] = useState<number[]>((card.assignees ?? []).map((user) => user.id));
     const [dependencies, setDependencies] = useState<number[]>((card.dependencies ?? []).map((item) => item.id));
+    const [saving, setSaving] = useState<'assignees' | 'dependencies' | null>(null);
+    const [busySubtask, setBusySubtask] = useState<number | null>(null);
+    const [completing, setCompleting] = useState(false);
     const [pane, setPane] = useState<'details' | 'komentar'>('details');
     const subtaskForm = useForm({ title: '' });
 
@@ -858,14 +886,20 @@ function CardDialog({
     }
 
     function toggleComplete() {
-        if (!canManageTasks) return;
+        if (!canManageTasks || completing) return;
+
+        setCompleting(true);
 
         if (card.completed_at) {
             router
                 .optimistic<ShowProps>((props) => ({
                     board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, completed_at: null })),
                 }))
-                .delete(`/cards/${card.id}/completion`, { preserveScroll: true, preserveState: true });
+                .delete(`/cards/${card.id}/completion`, {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onFinish: () => setCompleting(false),
+                });
             return;
         }
 
@@ -876,12 +910,21 @@ function CardDialog({
                     completed_at: new Date().toISOString(),
                 })),
             }))
-            .post(`/cards/${card.id}/completion`, {}, { preserveScroll: true, preserveState: true });
+            .post(
+                `/cards/${card.id}/completion`,
+                {},
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onFinish: () => setCompleting(false),
+                },
+            );
     }
 
     function toggleAssignee(userId: number) {
-        if (!canAssign) return;
+        if (!canAssign || saving !== null) return;
 
+        setSaving('assignees');
         const next = assignees.includes(userId) ? assignees.filter((id) => id !== userId) : [...assignees, userId];
         setAssignees(next);
 
@@ -899,13 +942,15 @@ function CardDialog({
                     preserveScroll: true,
                     preserveState: true,
                     onError: () => setAssignees(original),
+                    onFinish: () => setSaving(null),
                 },
             );
     }
 
     function toggleDependency(cardId: number) {
-        if (!canManageTasks) return;
+        if (!canManageTasks || saving !== null) return;
 
+        setSaving('dependencies');
         const next = dependencies.includes(cardId)
             ? dependencies.filter((id) => id !== cardId)
             : [...dependencies, cardId];
@@ -928,19 +973,19 @@ function CardDialog({
                     preserveScroll: true,
                     preserveState: true,
                     onError: () => setDependencies(original),
+                    onFinish: () => setSaving(null),
                 },
             );
     }
 
-    function syncSubtasks(next: Subtask[]) {
-        router.optimistic<ShowProps>((props) => ({
+    function subtasksUpdate(next: Subtask[]) {
+        return (props: ShowProps) => ({
             board: updateCardInBoard(props.board, card.id, (item) => ({ ...item, subtasks: next })),
-        }));
+        });
     }
 
-    function addSubtask(event: FormEvent) {
-        event.preventDefault();
-        if (!canManageTasks) return;
+    function addSubtask() {
+        if (!canManageTasks || subtaskForm.processing) return;
 
         const title = subtaskForm.data.title.trim();
         if (title === '') return;
@@ -955,9 +1000,7 @@ function CardDialog({
             updated_at: new Date().toISOString(),
         };
 
-        syncSubtasks([...subtasks, subtask]);
-
-        subtaskForm.post(`/cards/${card.id}/subtasks`, {
+        subtaskForm.optimistic(subtasksUpdate([...subtasks, subtask])).post(`/cards/${card.id}/subtasks`, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => subtaskForm.reset(),
@@ -965,29 +1008,37 @@ function CardDialog({
     }
 
     function toggleSubtask(subtask: Subtask) {
-        if (!canManageTasks) return;
+        if (!canManageTasks || isPending(subtask) || busySubtask !== null) return;
 
+        setBusySubtask(subtask.id);
         const completed = subtask.completed_at === null;
         const next = subtasks.map((item) =>
             item.id === subtask.id ? { ...item, completed_at: completed ? new Date().toISOString() : null } : item,
         );
 
-        syncSubtasks(next);
-
-        router.patch(
-            `/subtasks/${subtask.id}`,
-            { title: subtask.title, completed },
-            { preserveScroll: true, preserveState: true },
-        );
+        router
+            .optimistic(subtasksUpdate(next))
+            .patch(
+                `/subtasks/${subtask.id}`,
+                { title: subtask.title, completed },
+                { preserveScroll: true, preserveState: true, onFinish: () => setBusySubtask(null) },
+            );
     }
 
     async function destroySubtask(subtask: Subtask) {
+        if (isPending(subtask) || busySubtask !== null) return;
+
         const confirmed = await confirm(`Sub-tugas "${subtask.title}" akan dihapus.`, { title: 'Hapus sub-tugas?' });
         if (!confirmed) return;
 
-        syncSubtasks(subtasks.filter((item) => item.id !== subtask.id));
-
-        router.delete(`/subtasks/${subtask.id}`, { preserveScroll: true, preserveState: true });
+        setBusySubtask(subtask.id);
+        router
+            .optimistic(subtasksUpdate(subtasks.filter((item) => item.id !== subtask.id)))
+            .delete(`/subtasks/${subtask.id}`, {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => setBusySubtask(null),
+            });
     }
 
     function moveTo(columnId: number) {
@@ -1034,6 +1085,8 @@ function CardDialog({
     }
 
     async function destroyComment(commentId: number) {
+        if (commentId < 0) return;
+
         const confirmed = await confirm('Komentar ini akan dihapus permanen.', { title: 'Hapus komentar?' });
         if (!confirmed) return;
 
@@ -1329,7 +1382,7 @@ function CardDialog({
                                                     <button
                                                         type="button"
                                                         onClick={() => toggleSubtask(subtask)}
-                                                        disabled={!canManageTasks}
+                                                        disabled={!canManageTasks || isPending(subtask)}
                                                         aria-label={
                                                             done ? 'Buka sub-tugas' : 'Tandai sub-tugas selesai'
                                                         }
@@ -1338,7 +1391,8 @@ function CardDialog({
                                                             done
                                                                 ? 'text-emerald-500'
                                                                 : 'text-slate-300 hover:text-emerald-500',
-                                                            !canManageTasks && 'cursor-default opacity-60',
+                                                            (!canManageTasks || isPending(subtask)) &&
+                                                                'cursor-default opacity-60',
                                                         )}
                                                     >
                                                         {done ? (
@@ -1355,7 +1409,7 @@ function CardDialog({
                                                     >
                                                         {subtask.title}
                                                     </span>
-                                                    {canManageTasks && (
+                                                    {canManageTasks && !isPending(subtask) && (
                                                         <button
                                                             type="button"
                                                             onClick={() => void destroySubtask(subtask)}
@@ -1377,16 +1431,23 @@ function CardDialog({
                                     )}
 
                                     {canManageTasks && (
-                                        <form onSubmit={addSubtask} className="mt-2 flex gap-2">
+                                        <div className="mt-2 flex gap-2">
                                             <Input
                                                 value={subtaskForm.data.title}
                                                 onChange={(event) => subtaskForm.setData('title', event.target.value)}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === 'Enter') {
+                                                        event.preventDefault();
+                                                        addSubtask();
+                                                    }
+                                                }}
                                                 placeholder="Tambah sub-tugas…"
                                                 className="py-1.5 text-xs"
                                             />
                                             <Button
-                                                type="submit"
+                                                type="button"
                                                 size="sm"
+                                                onClick={addSubtask}
                                                 disabled={
                                                     subtaskForm.processing || subtaskForm.data.title.trim() === ''
                                                 }
@@ -1395,7 +1456,7 @@ function CardDialog({
                                                 <IconPlus className="size-3.5" />
                                                 Tambah
                                             </Button>
-                                        </form>
+                                        </div>
                                     )}
                                     {subtaskForm.errors.title && (
                                         <p className="mt-1 text-xs text-rose-600">{subtaskForm.errors.title}</p>
@@ -1550,7 +1611,7 @@ function CardDialog({
                                                             {comment.body}
                                                         </p>
                                                     </div>
-                                                    {mine && (
+                                                    {mine && comment.id > 0 && (
                                                         <button
                                                             type="button"
                                                             onClick={() => void destroyComment(comment.id)}

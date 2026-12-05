@@ -5,7 +5,7 @@ import type { FormEvent } from 'react';
 import { IconBuilding, IconChevronRight, IconMail, IconPlus, IconUsers } from '../../components/Icons';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { temporaryID } from '../../lib/board';
+import { isPending, temporaryID } from '../../lib/board';
 import { formatDate } from '../../lib/format';
 import type { Organization, OrganizationInvitation, SharedProps } from '../../types';
 
@@ -113,13 +113,17 @@ export default function Index({ organizations, invitations }: IndexProps) {
                         <Link
                             key={organization.id}
                             href={`/organizations/${organization.id}`}
-                            prefetch="hover"
+                            prefetch={isPending(organization) ? false : 'hover'}
+                            onClick={(event) => {
+                                if (isPending(organization)) event.preventDefault();
+                            }}
                             className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white p-4 transition duration-150 hover:border-emerald-300"
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                                     <IconBuilding className="size-5" />
                                 </span>
+                                {isPending(organization) && <Badge tone="slate">Menyimpan…</Badge>}
                             </div>
 
                             <h3 className="mt-2.5 line-clamp-1 text-sm font-semibold text-slate-900 group-hover:text-emerald-700">

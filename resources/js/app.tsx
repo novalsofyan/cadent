@@ -7,6 +7,23 @@ router.on('success', () => {
     router.flushAll();
 });
 
+let refreshAfterOptimistic = false;
+
+router.on('navigate', () => {
+    // An optimistic visit that is still in flight can replay its old page props
+    // onto the page we just navigated to. Remember to refetch once it settles.
+    if (router.hasPendingOptimistic()) {
+        refreshAfterOptimistic = true;
+    }
+});
+
+router.on('finish', () => {
+    if (!refreshAfterOptimistic || router.hasPendingOptimistic()) return;
+
+    refreshAfterOptimistic = false;
+    router.reload();
+});
+
 void createInertiaApp({
     serverHead: true,
     progress: {

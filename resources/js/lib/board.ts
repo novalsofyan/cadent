@@ -6,6 +6,12 @@ export function temporaryID(): number {
     return nextTemporaryID--;
 }
 
+// Optimistic records use negative ids until the server confirms them. Acting
+// on one before it exists in the database would race the create request.
+export function isPending(record: { id: number }): boolean {
+    return record.id < 0;
+}
+
 export function updateBoardName(board: Board, name: string): Board {
     return { ...board, name };
 }

@@ -15,7 +15,7 @@ import {
 } from '../../components/Icons';
 import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner, cn, useConfirm } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { temporaryID } from '../../lib/board';
+import { isPending, temporaryID } from '../../lib/board';
 import { avatarClass, formatDate, initials } from '../../lib/format';
 import type {
     BoardSummary,
@@ -136,7 +136,10 @@ export default function Show({ organization, boards, invitations, memberRoles, p
                                 <Link
                                     key={board.id}
                                     href={`/boards/${board.id}`}
-                                    prefetch="hover"
+                                    prefetch={isPending(board) ? false : 'hover'}
+                                    onClick={(event) => {
+                                        if (isPending(board)) event.preventDefault();
+                                    }}
                                     className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150 hover:border-emerald-300"
                                 >
                                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">

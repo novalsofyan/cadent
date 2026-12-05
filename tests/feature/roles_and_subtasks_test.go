@@ -60,6 +60,12 @@ func TestCardsCannotBeCompletedUntilEverySubtaskIsDone(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	client.ActingAs(&user).
+		Get(boardURL).
+		AssertOK().
+		AssertInertia("Boards/Show").
+		AssertProp("board.columns.0.cards.0.subtasks.0.title", "Tulis catatan rilis")
+
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/cards/%d/completion", card.ID), nil).
 		AssertRedirectBackWithErrors("completed_at")
 

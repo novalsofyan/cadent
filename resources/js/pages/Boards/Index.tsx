@@ -17,7 +17,7 @@ import {
     useConfirm,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { temporaryID } from '../../lib/board';
+import { isPending, temporaryID } from '../../lib/board';
 import { formatDate } from '../../lib/format';
 import type { BoardSummary, Organization, SharedProps } from '../../types';
 
@@ -122,12 +122,21 @@ export default function Index({ boards, organizations }: IndexProps) {
                             key={board.id}
                             className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white transition duration-150 hover:border-emerald-300"
                         >
-                            <Link href={`/boards/${board.id}`} prefetch="hover" className="flex h-full flex-col p-4">
+                            <Link
+                                href={`/boards/${board.id}`}
+                                prefetch={isPending(board) ? false : 'hover'}
+                                onClick={(event) => {
+                                    if (isPending(board)) event.preventDefault();
+                                }}
+                                className="flex h-full flex-col p-4"
+                            >
                                 <div className="flex items-start justify-between gap-3 pr-7">
                                     <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                                         <IconBoard className="size-5" />
                                     </span>
-                                    {board.organization ? (
+                                    {isPending(board) ? (
+                                        <Badge tone="slate">Menyimpan…</Badge>
+                                    ) : board.organization ? (
                                         <Badge tone="violet">
                                             <IconBuilding className="size-3" />
                                             {board.organization.name}
@@ -153,16 +162,18 @@ export default function Index({ boards, organizations }: IndexProps) {
                                 </div>
                             </Link>
 
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    void destroy(board);
-                                }}
-                                aria-label={`Hapus papan ${board.name}`}
-                                className="absolute top-3 right-3 flex size-7 items-center justify-center rounded-md text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
-                            >
-                                <IconTrash className="size-3.5" />
-                            </button>
+                            {!isPending(board) && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void destroy(board);
+                                    }}
+                                    aria-label={`Hapus papan ${board.name}`}
+                                    className="absolute top-3 right-3 flex size-7 items-center justify-center rounded-md text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                    <IconTrash className="size-3.5" />
+                                </button>
+                            )}
                         </div>
                     ))}
                 </div>
