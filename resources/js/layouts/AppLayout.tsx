@@ -250,6 +250,12 @@ function NotificationBell() {
     const [open, setOpen] = useState(false);
     const container = useRef<HTMLDivElement>(null);
 
+    // Warm every notification target as soon as the bell renders, so clicking
+    // one (including links that open a specific card) navigates from cache.
+    useEffect(() => {
+        notifications.items.forEach(prefetchNotification);
+    }, [notifications.items]);
+
     useEffect(() => {
         if (!open) return;
 

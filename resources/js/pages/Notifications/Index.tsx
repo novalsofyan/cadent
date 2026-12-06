@@ -1,4 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 import { IconBell, IconCheck } from '../../components/Icons';
 import { EmptyState, cn } from '../../components/ui';
@@ -23,6 +24,12 @@ export default function Index({ items, unread, filter }: IndexProps) {
     const { notifications: summary } = usePage<SharedProps>().props;
     const unreadItems = items.filter((notification) => notification.read_at === null);
     const readItems = items.filter((notification) => notification.read_at !== null);
+
+    // The list is already loaded; fetch each target page in the background so
+    // opening a notification (and its card) is instant.
+    useEffect(() => {
+        items.forEach(prefetchNotification);
+    }, [items]);
 
     return (
         <AppLayout>
