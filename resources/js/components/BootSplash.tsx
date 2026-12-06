@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { isPrefetchable, normalizeUrl, prefetch } from '../lib/prefetch';
 import { IconAlert, IconCheck, IconLogo } from './Icons';
 import { Spinner, cn } from './ui';
 
@@ -34,10 +35,6 @@ function publish(next: BootState) {
     emit();
 }
 
-function normalize(path: string): string {
-    return path.replace(/\/+$/, '') || '/';
-}
-
 function complete() {
     if (finished) return;
 
@@ -65,14 +62,52 @@ function urlFromArgs(args: unknown[]): URL | null {
 function update(href: string, status: BootStatus) {
     if (!snapshot || snapshot.done) return;
 
-    const items = snapshot.items.map((item) =>
-        item.href === href && item.status !== status ? { ...item, status } : item,
-    );
+    const items = snapshot.items.map((item) => {
+        if (item.href !== href) return item;
+        // A background refresh of an already-cached page must not put the boot
+        // splash back into a waiting state.
+        if (item.status === 'done' || item.status === 'error') return item;
+
+        return { ...item, status };
+    });
     const done = items.every((item) => item.status === 'done' || item.status === 'error');
 
     publish({ items, done });
 
     if (done) complete();
+}
+
+/**
+ * Merge explicit boot targets with every internal link currently rendered.
+ * The layout and page effects run before this effect, so board cards,
+ * organization cards, notification filters, and any other link on screen are
+ * already in the DOM and get warmed in the same pass.
+ */
+function collectTargets(targets: BootTarget[]): BootTarget[] {
+    const seen = new Set<string>();
+    const items: BootTarget[] = [];
+
+    function add(href: string, label: string) {
+        const url = normalizeUrl(href);
+        if (!isPrefetchable(url)) return;
+        if (seen.has(url)) return;
+
+        seen.add(url);
+        items.push({ href: url, label: label || url });
+    }
+
+    targets.forEach((target) => add(target.href, target.label));
+
+    if (typeof document !== 'undefined') {
+        document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
+            const href = anchor.getAttribute('href') ?? '';
+            if (!href.startsWith('/') || href.startsWith('//')) return;
+
+            add(href, anchor.textContent?.trim() ?? href);
+        });
+    }
+
+    return items;
 }
 
 /**
@@ -84,33 +119,33 @@ export function startBoot(targets: BootTarget[]) {
     if (started || typeof window === 'undefined') return;
     started = true;
 
-    const seen = new Set<string>();
-    const current = normalize(window.location.pathname);
-    const items = targets
-        .filter((target) => {
-            if (seen.has(target.href)) return false;
-            seen.add(target.href);
-            return true;
-        })
-        .map((target) => ({
+    const current = normalizeUrl(window.location.href);
+    const items: BootItem[] = collectTargets(targets).map((target) => {
+        const url = normalizeUrl(target.href);
+        const cached = router.getCached(url);
+        const loading = cached?.inFlight === true;
+
+        return {
             ...target,
-            status: normalize(target.href) === current ? ('done' as const) : ('pending' as const),
-        }));
+            href: url,
+            status: url === current || (cached && !loading) ? 'done' : loading ? 'loading' : 'pending',
+        };
+    });
 
-    publish({ items, done: items.length === 0 });
+    publish({ items, done: items.every((item) => item.status === 'done' || item.status === 'error') });
 
-    if (items.length === 0) {
+    if (items.length === 0 || snapshot?.done) {
         complete();
         return;
     }
 
     const offPrefetching = router.on('prefetching', (...args: unknown[]) => {
         const url = urlFromArgs(args);
-        if (url) update(normalize(url.pathname), 'loading');
+        if (url) update(normalizeUrl(url), 'loading');
     });
     const offPrefetched = router.on('prefetched', (...args: unknown[]) => {
         const url = urlFromArgs(args);
-        if (url) update(normalize(url.pathname), 'done');
+        if (url) update(normalizeUrl(url), 'done');
     });
     const timer = window.setTimeout(() => {
         if (!snapshot || snapshot.done) return;
@@ -131,12 +166,24 @@ export function startBoot(targets: BootTarget[]) {
     };
 
     items.forEach((item) => {
-        if (item.status === 'pending') router.prefetch(item.href, {}, { cacheFor: '24d' });
+        if (item.status === 'pending') prefetch(item.href);
     });
 }
 
 export function skipBoot() {
     complete();
+}
+
+/**
+ * Clear the one-per-document boot state after an auth change, so the next
+ * signed-in session warms its own cache.
+ */
+export function resetBoot() {
+    cleanup?.();
+    cleanup = null;
+    snapshot = null;
+    started = false;
+    finished = false;
 }
 
 export function BootSplash({ targets }: { targets: BootTarget[] }) {

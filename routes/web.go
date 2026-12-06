@@ -83,6 +83,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/organizations/{organization}/members/{member}/role", organizationmembers.Update).Where("organization", routing.UUID)
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
+		route.Get("/notifications/summary", notifications.Summary)
 		route.Patch("/notifications/{notification}", notifications.Update)
 		route.Patch("/notifications/{notification}/read", notificationsread.Update)
 		route.Post("/notifications/read-all", notificationsreadall.Store)

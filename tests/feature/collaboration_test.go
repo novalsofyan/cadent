@@ -268,6 +268,29 @@ func TestOpeningANotificationFromTheBellMarksItRead(t *testing.T) {
 		AssertNotFound()
 }
 
+func TestNotificationSummaryReturnsTheBellData(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	other := client.Create(factories.User)
+
+	for _, notification := range []models.Notification{
+		{UserID: user.ID, Type: models.NotificationAssignment, Title: "Tugas"},
+		{UserID: user.ID, Type: models.NotificationInvitation, Title: "Undangan"},
+		{UserID: other.ID, Type: models.NotificationDeadline, Title: "Tenggat"},
+	} {
+		notification := notification
+		if err := model.Create(client.Context(), &notification); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.ActingAs(&user).
+		GetJSON("/notifications/summary").
+		AssertOK().
+		AssertJSONPath("unread", 2).
+		AssertJSONCount("items", 2)
+}
+
 func TestDeadlineNotificationsAreSentThreeDaysBefore(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)

@@ -71,6 +71,33 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
+func Summary(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+
+	notifications, err := model.Query[models.Notification]().
+		WhereEq("user_id", user.ID).
+		OrderByDesc("created_at").
+		OrderByDesc("id").
+		Limit(8).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	unread, err := model.Query[models.Notification]().
+		WhereEq("user_id", user.ID).
+		WhereNull("read_at").
+		Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{
+		"items":  notifications,
+		"unread": unread,
+	})
+}
+
 func Update(r *web.Request) *web.Response {
 	notification, err := model.FromRoute[models.Notification](r, "notification")
 	if err != nil {

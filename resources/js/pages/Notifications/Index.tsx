@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { IconBell, IconCheck } from '../../components/Icons';
@@ -6,7 +6,8 @@ import { EmptyState, cn } from '../../components/ui';
 import AppLayout, { NotificationIcon } from '../../layouts/AppLayout';
 import { timeAgo } from '../../lib/format';
 import { markAllNotificationsRead, openNotification, prefetchNotification } from '../../lib/notifications';
-import type { Notification, SharedProps } from '../../types';
+import { isNotificationRead, useNotificationSummary } from '../../lib/query';
+import type { Notification } from '../../types';
 
 const filters = [
     { value: 'all', label: 'Semua' },
@@ -20,10 +21,10 @@ type NotificationFilter = (typeof filters)[number]['value'];
 
 type IndexProps = { items: Notification[]; unread: number; filter: NotificationFilter };
 
-export default function Index({ items, unread, filter }: IndexProps) {
-    const { notifications: summary } = usePage<SharedProps>().props;
-    const unreadItems = items.filter((notification) => notification.read_at === null);
-    const readItems = items.filter((notification) => notification.read_at !== null);
+export default function Index({ items, filter }: IndexProps) {
+    const summary = useNotificationSummary();
+    const unreadItems = items.filter((notification) => !isNotificationRead(notification, summary));
+    const readItems = items.filter((notification) => isNotificationRead(notification, summary));
 
     // The list is already loaded; fetch each target page in the background so
     // opening a notification (and its card) is instant.
@@ -40,7 +41,7 @@ export default function Index({ items, unread, filter }: IndexProps) {
                     <p className="text-[11px] font-semibold tracking-wide text-emerald-600 uppercase">Aktivitas</p>
                     <h1 className="mt-0.5 flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                         Notifikasi
-                        {summary?.unread > 0 && (
+                        {summary.unread > 0 && (
                             <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">
                                 {summary.unread} baru
                             </span>
@@ -51,7 +52,7 @@ export default function Index({ items, unread, filter }: IndexProps) {
                     </p>
                 </div>
 
-                {unread > 0 && (
+                {summary.unread > 0 && (
                     <button
                         type="button"
                         onClick={markAllNotificationsRead}
@@ -81,14 +82,14 @@ export default function Index({ items, unread, filter }: IndexProps) {
                             )}
                         >
                             {item.label}
-                            {item.value === 'unread' && unread > 0 && (
+                            {item.value === 'unread' && summary.unread > 0 && (
                                 <span
                                     className={cn(
                                         'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
                                         active ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700',
                                     )}
                                 >
-                                    {unread}
+                                    {summary.unread}
                                 </span>
                             )}
                         </Link>
@@ -117,7 +118,7 @@ export default function Index({ items, unread, filter }: IndexProps) {
                             </h2>
                             <div className="space-y-2">
                                 {unreadItems.map((notification) => (
-                                    <NotificationItem key={notification.id} notification={notification} />
+                                    <NotificationItem key={notification.id} notification={notification} read={false} />
                                 ))}
                             </div>
                         </section>
@@ -130,7 +131,7 @@ export default function Index({ items, unread, filter }: IndexProps) {
                             </h2>
                             <div className="space-y-2">
                                 {readItems.map((notification) => (
-                                    <NotificationItem key={notification.id} notification={notification} />
+                                    <NotificationItem key={notification.id} notification={notification} read />
                                 ))}
                             </div>
                         </section>
@@ -141,8 +142,8 @@ export default function Index({ items, unread, filter }: IndexProps) {
     );
 }
 
-function NotificationItem({ notification }: { notification: Notification }) {
-    const unread = notification.read_at === null;
+function NotificationItem({ notification, read }: { notification: Notification; read: boolean }) {
+    const unread = !read;
 
     return (
         <button

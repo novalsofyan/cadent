@@ -100,15 +100,6 @@ function isCreate(method: string, path: string): boolean {
     return !/\/(completion|move|assignees|dependencies|read-all|read)$/.test(path);
 }
 
-function progressMessage(method: string, path: string): string {
-    const label = labelFor(path);
-
-    if (method === 'delete') return `Menghapus ${label}…`;
-    if (isCreate(method, path)) return `Menambahkan ${label}…`;
-
-    return `Menyimpan ${label}…`;
-}
-
 function successMessage(method: string, path: string): string {
     const label = labelFor(path);
 
@@ -120,14 +111,14 @@ function successMessage(method: string, path: string): string {
 }
 
 type PendingMutation = {
-    toastID: number;
     method: string;
     path: string;
 };
 
 /**
- * Turns every non-GET Inertia visit into a lifecycle toast: saving on start,
- * then success or failure when the response settles.
+ * Turns every non-GET Inertia visit into a background toast. Nothing is shown
+ * while the request runs: the optimistic UI is already the progress indicator.
+ * The toast only reports the outcome when the request settles.
  */
 export function startMutationToasts() {
     if (typeof window === 'undefined') return;
@@ -139,13 +130,10 @@ export function startMutationToasts() {
         const visit = (args[0] as { detail?: { visit?: { id?: string; method?: string; url?: URL } } })?.detail?.visit;
         if (!visit?.id || !visit.method || visit.method === 'get') return;
 
-        const path = visit.url?.pathname ?? '';
         lastVisitID = visit.id;
-
         pending.set(visit.id, {
-            toastID: toast.loading(progressMessage(visit.method, path)),
             method: visit.method,
-            path,
+            path: visit.url?.pathname ?? '',
         });
     });
 
@@ -155,7 +143,7 @@ export function startMutationToasts() {
         if (!visitID || !entry) return;
 
         pending.delete(visitID);
-        toast.success(successMessage(entry.method, entry.path), entry.toastID);
+        toast.success(successMessage(entry.method, entry.path));
     });
 
     router.on('error', (...args: unknown[]) => {
@@ -166,7 +154,7 @@ export function startMutationToasts() {
 
         pending.delete(visitID);
         const firstError = detail?.errors ? Object.values(detail.errors)[0] : undefined;
-        toast.error(firstError || 'Gagal menyimpan. Periksa input Anda.', entry.toastID);
+        toast.error(firstError || 'Gagal menyimpan. Periksa input Anda.');
     });
 
     function failLast(message: string) {
@@ -176,7 +164,7 @@ export function startMutationToasts() {
         if (!entry) return;
 
         pending.delete(lastVisitID);
-        toast.error(message, entry.toastID);
+        toast.error(message);
     }
 
     router.on('httpException', () => failLast('Gagal memproses permintaan. Coba lagi.'));
@@ -184,11 +172,9 @@ export function startMutationToasts() {
 
     router.on('finish', (...args: unknown[]) => {
         const visitID = (args[0] as { detail?: { visit?: { id?: string } } })?.detail?.visit?.id;
-        const entry = visitID ? pending.get(visitID) : undefined;
-        if (!visitID || !entry) return;
+        if (!visitID) return;
 
         pending.delete(visitID);
-        toast.dismiss(entry.toastID);
     });
 }
 

@@ -20,6 +20,7 @@ import { Avatar, Badge, cn } from '../components/ui';
 import { BootSplash } from '../components/BootSplash';
 import { timeAgo } from '../lib/format';
 import { markAllNotificationsRead, openNotification, prefetchNotification } from '../lib/notifications';
+import { isNotificationRead, prefetchNotificationSummary, useNotificationSummary } from '../lib/query';
 import { Toaster } from '../lib/toast';
 import type { Notification, SharedProps } from '../types';
 
@@ -30,6 +31,14 @@ const navigation = [
     { href: '/settings', label: 'Pengaturan', icon: IconSettings },
 ];
 
+const notificationFilters = [
+    '/notifications',
+    '/notifications?filter=unread',
+    '/notifications?filter=invitation',
+    '/notifications?filter=task',
+    '/notifications?filter=deadline',
+];
+
 export default function AppLayout({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
     const { auth, organizations, status } = page.props;
@@ -37,10 +46,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const path = page.url.split('?')[0];
     const bootTargets = [
         ...navigation.map((item) => ({ href: item.href, label: item.label })),
+        ...notificationFilters.map((href) => ({ href, label: 'Notifikasi' })),
         ...organizations.map((organization) => ({
             href: `/organizations/${organization.id}`,
             label: organization.name,
         })),
+        ...page.props.notifications.items
+            .filter((notification) => notification.url)
+            .map((notification) => ({ href: notification.url, label: notification.title })),
     ];
 
     return (
@@ -246,9 +259,15 @@ function isActive(path: string, href: string): boolean {
 }
 
 function NotificationBell() {
-    const { notifications } = usePage<SharedProps>().props;
+    const notifications = useNotificationSummary();
     const [open, setOpen] = useState(false);
     const container = useRef<HTMLDivElement>(null);
+
+    // Seed the shared summary once, then let the query cache own it. Stale
+    // Inertia page props can no longer reset the badge.
+    useEffect(() => {
+        prefetchNotificationSummary();
+    }, []);
 
     // Warm every notification target as soon as the bell renders, so clicking
     // one (including links that open a specific card) navigates from cache.
@@ -312,6 +331,7 @@ function NotificationBell() {
                                 <NotificationRow
                                     key={notification.id}
                                     notification={notification}
+                                    read={isNotificationRead(notification, notifications)}
                                     onOpen={() => setOpen(false)}
                                 />
                             ))
@@ -332,8 +352,16 @@ function NotificationBell() {
     );
 }
 
-function NotificationRow({ notification, onOpen }: { notification: Notification; onOpen: () => void }) {
-    const unread = notification.read_at === null;
+function NotificationRow({
+    notification,
+    read,
+    onOpen,
+}: {
+    notification: Notification;
+    read: boolean;
+    onOpen: () => void;
+}) {
+    const unread = !read;
 
     return (
         <button

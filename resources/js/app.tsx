@@ -1,6 +1,10 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 
+import { resetBoot } from './components/BootSplash';
+import { reloadInBackground, startPrefetchLifecycle } from './lib/prefetch';
+import { getQueryClient } from './lib/query';
 import { startMutationToasts } from './lib/toast';
 
 let lastVisit = { method: 'get', path: '' };
@@ -19,6 +23,7 @@ router.on('success', () => {
     // another account must never see the previous session's cached pages.
     if (lastVisit.method !== 'get' && (lastVisit.path === '/logout' || lastVisit.path === '/login')) {
         router.flushAll();
+        resetBoot();
     }
 });
 
@@ -26,7 +31,8 @@ let refreshAfterOptimistic = false;
 
 router.on('navigate', () => {
     // An optimistic visit that is still in flight can replay its old page props
-    // onto the page we just navigated to. Remember to refetch once it settles.
+    // onto the page we just navigated to. Refetch once it settles, silently:
+    // the user keeps the already-painted page instead of a loading state.
     if (router.hasPendingOptimistic()) {
         refreshAfterOptimistic = true;
     }
@@ -36,9 +42,10 @@ router.on('finish', () => {
     if (!refreshAfterOptimistic || router.hasPendingOptimistic()) return;
 
     refreshAfterOptimistic = false;
-    router.reload();
+    reloadInBackground();
 });
 
+startPrefetchLifecycle();
 startMutationToasts();
 
 void createInertiaApp({
@@ -72,4 +79,5 @@ void createInertiaApp({
             showProgress: options.optimistic ? false : options.showProgress,
         }),
     },
+    withApp: (app) => <QueryClientProvider client={getQueryClient()}>{app}</QueryClientProvider>,
 });
