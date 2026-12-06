@@ -30,7 +30,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, policies.ManageTasks(r, card.Column.Board)); err != nil {
+	if err := auth.Authorize(r, policies.MoveCards(r, card.Column.Board)); err != nil {
 		return web.Fail(err)
 	}
 

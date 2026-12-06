@@ -431,6 +431,7 @@ function RoleManager({ organization, roles }: { organization: Organization; role
                             {role.can_invite && <Badge tone="sky">Undang</Badge>}
                             {role.can_assign && <Badge tone="violet">Tugaskan</Badge>}
                             {role.can_manage_tasks && <Badge tone="emerald">Kelola tugas</Badge>}
+                            {role.can_manage_tasks && <Badge tone="emerald">Pindah kolom</Badge>}
                             {!role.can_invite && !role.can_assign && !role.can_manage_tasks && (
                                 <Badge tone="slate">Hanya lihat</Badge>
                             )}
@@ -465,7 +466,7 @@ function RoleManager({ organization, roles }: { organization: Organization; role
                         onChange={(value) => form.setData('can_assign', value)}
                     />
                     <PermissionCheck
-                        label="Bisa mengubah progress & tugas"
+                        label="Bisa mengubah, memindahkan, & menyelesaikan tugas"
                         checked={form.data.can_manage_tasks}
                         onChange={(value) => form.setData('can_manage_tasks', value)}
                     />

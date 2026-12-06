@@ -78,6 +78,104 @@ func TestCardsCannotBeCompletedUntilEverySubtaskIsDone(t *testing.T) {
 		AssertRedirectBackWithoutErrors()
 }
 
+func TestSubtasksCanBeToggledBackToIncomplete(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	board, columns := createBoard(t, client, &user, "Roadmap")
+	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	card := createCard(t, client, &user, boardURL, columns[0].ID, "Rilis")
+
+	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/cards/%d/subtasks", card.ID), url.Values{
+		"title": {"Tulis catatan rilis"},
+	}).AssertRedirectBackWithoutErrors()
+
+	subtask, err := model.Query[models.Subtask]().WhereEq("card_id", card.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.From(boardURL).ActingAs(&user).Patch(fmt.Sprintf("/subtasks/%d", subtask.ID), url.Values{
+		"title":     {subtask.Title},
+		"completed": {"1"},
+	}).AssertRedirectBackWithoutErrors()
+	client.AssertDatabaseMissing("subtasks", db.Values{"id": subtask.ID, "completed_at": nil})
+
+	client.From(boardURL).ActingAs(&user).Patch(fmt.Sprintf("/subtasks/%d", subtask.ID), url.Values{
+		"title":     {subtask.Title},
+		"completed": {"0"},
+	}).AssertRedirectBackWithoutErrors()
+	client.AssertDatabaseHas("subtasks", db.Values{"id": subtask.ID, "completed_at": nil})
+}
+
+func TestRolesWithTaskManagementCanMoveCardsAndCompleteSubtasks(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	member := client.Create(factories.User)
+
+	client.ActingAs(&owner).Post("/organizations", url.Values{"name": {"Acme"}}).AssertRedirectContains("/organizations/")
+
+	organization, err := model.Query[models.Organization]().WhereEq("user_id", owner.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Attach(client.Context(), &organization, "members", member.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	organizationURL := fmt.Sprintf("/organizations/%d", organization.ID)
+	client.From(organizationURL).ActingAs(&owner).Post(fmt.Sprintf("/organizations/%d/roles", organization.ID), url.Values{
+		"name":             {"Editor"},
+		"can_manage_tasks": {"1"},
+	}).AssertRedirectBackWithoutErrors()
+
+	role, err := model.Query[models.OrganizationRole]().WhereEq("organization_id", organization.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.From(organizationURL).ActingAs(&owner).Put(fmt.Sprintf("/organizations/%d/members/%d/role", organization.ID, member.ID), url.Values{
+		"role_id": {fmt.Sprint(role.ID)},
+	}).AssertRedirectBackWithoutErrors()
+
+	client.From("/boards").ActingAs(&owner).Post("/boards", url.Values{
+		"name":            {"Sprint"},
+		"organization_id": {fmt.Sprint(organization.ID)},
+	}).AssertRedirectContains("/boards/")
+
+	board, err := model.Query[models.Board]().WhereEq("organization_id", organization.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns, err := model.Query[models.BoardColumn]().WhereEq("board_id", board.ID).OrderBy("position").Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	card := createCard(t, client, &owner, boardURL, columns[0].ID, "Kerjakan")
+
+	client.From(boardURL).ActingAs(&member).Post(fmt.Sprintf("/cards/%d/subtasks", card.ID), url.Values{
+		"title": {"Cek detail"},
+	}).AssertRedirectBackWithoutErrors()
+
+	subtask, err := model.Query[models.Subtask]().WhereEq("card_id", card.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.From(boardURL).ActingAs(&member).Patch(fmt.Sprintf("/subtasks/%d", subtask.ID), url.Values{
+		"title":     {subtask.Title},
+		"completed": {"1"},
+	}).AssertRedirectBackWithoutErrors()
+
+	client.From(boardURL).ActingAs(&member).Patch(fmt.Sprintf("/cards/%d/move", card.ID), url.Values{
+		"column_id": {fmt.Sprint(columns[1].ID)},
+		"position":  {"0"},
+	}).AssertRedirectBackWithoutErrors()
+
+	client.AssertDatabaseHas("cards", db.Values{"id": card.ID, "board_column_id": columns[1].ID})
+}
+
 func TestOrganizationRolesGrantInviteAssignAndTaskPermissions(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)

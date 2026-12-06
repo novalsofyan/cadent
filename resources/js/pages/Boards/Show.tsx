@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DragEvent, FormEvent, MouseEvent } from 'react';
 
 import {
@@ -47,6 +47,7 @@ import {
     updateColumn as updateColumnInBoard,
 } from '../../lib/board';
 import { daysUntil, dueMeta, formatDate, timeAgo } from '../../lib/format';
+import { canManageTaskActions } from '../../lib/permissions';
 import type {
     Board,
     BoardColumn,
@@ -69,11 +70,25 @@ type ShowProps = {
 
 type BoardFilter = 'all' | 'mine' | 'others';
 
+type CardDraft = {
+    title: string;
+    description: string;
+    start_date: string;
+    due_date: string;
+};
+
+type FailedSave = {
+    cardId: number;
+    draft: CardDraft;
+    message: string;
+};
+
 export default function Show({ board, members, canManageBoard, canAssign, canManageTasks }: ShowProps) {
     const page = usePage<SharedProps>();
     const [draggingId, setDraggingId] = useState<number | null>(null);
     const [activeCardId, setActiveCardId] = useState<number | null>(() => cardIdFromUrl(page.url));
     const [filter, setFilter] = useState<BoardFilter>('all');
+    const [failedSave, setFailedSave] = useState<FailedSave | null>(null);
     const { confirm, dialog } = useConfirm();
 
     const myID = page.props.auth.user?.id;
@@ -96,6 +111,54 @@ export default function Show({ board, members, canManageBoard, canAssign, canMan
         ...column,
         cards: column.cards.filter(matchesFilter),
     }));
+
+    // Mutations on card A must never close card B's dialog. Key the close by the
+    // card id instead of clearing whichever dialog happens to be open.
+    function closeCard(cardId: number) {
+        setActiveCardId((current) => (current === cardId ? null : current));
+    }
+
+    function retrySave() {
+        if (!failedSave) return;
+
+        const { cardId, draft } = failedSave;
+
+        router
+            .optimistic<ShowProps>((props) => ({
+                board: updateCardInBoard(props.board, cardId, (card) => ({
+                    ...card,
+                    title: draft.title.trim(),
+                    description: draft.description,
+                    start_date: draft.start_date === '' ? null : draft.start_date,
+                    due_date: draft.due_date === '' ? null : draft.due_date,
+                })),
+            }))
+            .patch(
+                `/cards/${cardId}`,
+                { ...draft },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onSuccess: () => setFailedSave(null),
+                    onError: (errors) =>
+                        setFailedSave((current) =>
+                            current
+                                ? { ...current, message: Object.values(errors)[0] ?? 'Perubahan tugas gagal disimpan.' }
+                                : current,
+                        ),
+                    onHttpException: () =>
+                        setFailedSave((current) =>
+                            current ? { ...current, message: 'Perubahan tugas gagal disimpan.' } : current,
+                        ),
+                    onNetworkError: () =>
+                        setFailedSave((current) =>
+                            current
+                                ? { ...current, message: 'Koneksi terputus. Coba lagi saat jaringan stabil.' }
+                                : current,
+                        ),
+                },
+            );
+    }
 
     function moveCard(cardId: number, columnId: number, position: number) {
         router
@@ -253,6 +316,8 @@ export default function Show({ board, members, canManageBoard, canAssign, canMan
                                 if (draggingId !== null) moveCard(draggingId, column.id, position);
                                 setDraggingId(null);
                             }}
+                            columns={board.columns}
+                            onMoveCard={moveCard}
                             onOpenCard={setActiveCardId}
                             onDestroy={() => void destroyColumn(column)}
                         />
@@ -270,10 +335,98 @@ export default function Show({ board, members, canManageBoard, canAssign, canMan
                     columns={board.columns}
                     canAssign={canAssign}
                     canManageTasks={canManageTasks}
-                    onClose={() => setActiveCardId(null)}
+                    onClose={() => closeCard(activeCard.id)}
+                    onSaveFailed={(draft, message) => setFailedSave({ cardId: activeCard.id, draft, message })}
+                />
+            )}
+
+            {failedSave && (
+                <SaveErrorToast
+                    message={failedSave.message}
+                    onRetry={retrySave}
+                    onDismiss={() => setFailedSave(null)}
                 />
             )}
         </AppLayout>
+    );
+}
+
+type DisplayComment = Comment & { status?: 'sending' | 'failed' };
+
+function mergeQueuedComments(
+    server: Comment[],
+    queued: QueuedComment[],
+    user: User | null,
+    baseline: Set<number>,
+): DisplayComment[] {
+    const unmatched = [...server];
+    const pending: DisplayComment[] = [];
+
+    for (const item of queued) {
+        if (item.status !== 'failed') {
+            // Only a comment that arrived after this dialog opened can be the
+            // server copy of a queued one; an older identical body must not
+            // swallow the newly typed comment.
+            const index = unmatched.findIndex(
+                (comment) => !baseline.has(comment.id) && comment.user_id === user?.id && comment.body === item.body,
+            );
+
+            if (index !== -1) {
+                unmatched.splice(index, 1);
+                continue;
+            }
+        }
+
+        pending.push({
+            id: item.id,
+            card_id: 0,
+            user_id: user?.id ?? 0,
+            body: item.body,
+            created_at: item.created_at,
+            user: user ?? undefined,
+            status: item.status === 'sent' ? undefined : item.status,
+        });
+    }
+
+    return [...unmatched, ...pending];
+}
+
+function SaveErrorToast({
+    message,
+    onRetry,
+    onDismiss,
+}: {
+    message: string;
+    onRetry: () => void;
+    onDismiss: () => void;
+}) {
+    return (
+        <div
+            role="alert"
+            className="fixed inset-x-4 bottom-20 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-xl border border-rose-200 bg-white p-3 shadow-lg sm:right-6 sm:bottom-6 sm:left-auto sm:mx-0"
+        >
+            <IconAlert className="mt-0.5 size-5 shrink-0 text-rose-600" />
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">Perubahan tidak tersimpan</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{message}</p>
+                <div className="mt-2 flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={onRetry}
+                        className="text-xs font-semibold text-emerald-700 transition hover:text-emerald-600"
+                    >
+                        Coba lagi
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onDismiss}
+                        className="text-xs font-medium text-slate-400 transition hover:text-slate-600"
+                    >
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
     );
 }
 
@@ -339,22 +492,26 @@ const columnAccent = ['bg-emerald-400', 'bg-amber-400', 'bg-sky-400', 'bg-emeral
 
 function ColumnView({
     column,
+    columns,
     draggable,
     canManageTasks,
     draggingId,
     onDragStart,
     onDragEnd,
     onDrop,
+    onMoveCard,
     onOpenCard,
     onDestroy,
 }: {
     column: BoardColumn;
+    columns: BoardColumn[];
     draggable: boolean;
     canManageTasks: boolean;
     draggingId: number | null;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
     onDrop: (position: number) => void;
+    onMoveCard: (cardId: number, columnId: number, position: number) => void;
     onOpenCard: (cardId: number) => void;
     onDestroy: () => void;
 }) {
@@ -404,12 +561,14 @@ function ColumnView({
                     <CardItem
                         key={card.id}
                         card={card}
+                        columns={columns}
                         draggable={draggable}
                         canManageTasks={canManageTasks}
                         dragging={draggingId === card.id}
                         onDragStart={onDragStart}
                         onDragEnd={onDragEnd}
                         onDropPosition={() => onDrop(index)}
+                        onMoveCard={onMoveCard}
                         onOpen={() => onOpenCard(card.id)}
                     />
                 ))}
@@ -474,23 +633,28 @@ function ColumnName({ column, editable }: { column: BoardColumn; editable: boole
 
 function CardItem({
     card,
+    columns,
     draggable,
     canManageTasks,
     dragging,
     onDragStart,
     onDragEnd,
     onDropPosition,
+    onMoveCard,
     onOpen,
 }: {
     card: Card;
+    columns: BoardColumn[];
     draggable: boolean;
     canManageTasks: boolean;
     dragging: boolean;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
     onDropPosition: () => void;
+    onMoveCard: (cardId: number, columnId: number, position: number) => void;
     onOpen: () => void;
 }) {
+    const canMove = canManageTaskActions({ canManageTasks }) && columns.length > 1;
     const pending = isPending(card);
     const [completing, setCompleting] = useState(false);
     const due = dueMeta(card.due_date, card.completed_at);
@@ -643,6 +807,33 @@ function CardItem({
                         )}
                         {assignees.length > 0 && <AvatarStack users={assignees} />}
                     </div>
+
+                    {canMove && !pending && (
+                        <div className="mt-2.5" onClick={(event) => event.stopPropagation()}>
+                            <select
+                                value=""
+                                onChange={(event) => {
+                                    const columnId = Number(event.target.value);
+                                    if (columnId > 0) {
+                                        onMoveCard(card.id, columnId, Number.MAX_SAFE_INTEGER);
+                                    }
+                                }}
+                                aria-label={`Pindahkan ${card.title} ke kolom`}
+                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:border-slate-300 focus:border-emerald-400 focus:outline-none"
+                            >
+                                <option value="" disabled>
+                                    Pindahkan ke…
+                                </option>
+                                {columns
+                                    .filter((column) => column.id !== card.board_column_id)
+                                    .map((column) => (
+                                        <option key={column.id} value={column.id}>
+                                            {column.name}
+                                        </option>
+                                    ))}
+                            </select>
+                        </div>
+                    )}
                 </div>
 
                 <IconGrip className="mt-0.5 hidden size-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 lg:block" />
@@ -819,6 +1010,13 @@ function AddColumn({ boardId }: { boardId: number }) {
     );
 }
 
+type QueuedComment = {
+    id: number;
+    body: string;
+    created_at: string;
+    status: 'sending' | 'sent' | 'failed';
+};
+
 function CardDialog({
     card,
     members,
@@ -826,6 +1024,7 @@ function CardDialog({
     canAssign,
     canManageTasks,
     onClose,
+    onSaveFailed,
 }: {
     card: Card;
     members: User[];
@@ -833,6 +1032,7 @@ function CardDialog({
     canAssign: boolean;
     canManageTasks: boolean;
     onClose: () => void;
+    onSaveFailed: (draft: CardDraft, message: string) => void;
 }) {
     const { auth } = usePage<SharedProps>().props;
     const { confirm, dialog } = useConfirm();
@@ -840,8 +1040,17 @@ function CardDialog({
     const [dependencies, setDependencies] = useState<number[]>((card.dependencies ?? []).map((item) => item.id));
     const [saving, setSaving] = useState<'assignees' | 'dependencies' | null>(null);
     const [busySubtask, setBusySubtask] = useState<number | null>(null);
+    const [subtaskError, setSubtaskError] = useState<string | null>(null);
     const [completing, setCompleting] = useState(false);
     const [pane, setPane] = useState<'details' | 'komentar'>('details');
+    const [commentDraft, setCommentDraft] = useState('');
+    const [queuedComments, setQueuedComments] = useState<QueuedComment[]>([]);
+    const commentQueue = useRef<Promise<void>>(Promise.resolve());
+    const initialCommentIDs = useRef(new Set((card.comments ?? []).map((comment) => comment.id)));
+    // The server props of the board can be briefly replayed with an older
+    // snapshot while another optimistic visit is in flight. Completion state is
+    // overlaid locally so toggling a subtask is two-way inside this dialog.
+    const [completedOverrides, setCompletedOverrides] = useState<Record<number, string | null>>({});
     const subtaskForm = useForm({ title: '' });
 
     const form = useForm({
@@ -850,17 +1059,30 @@ function CardDialog({
         start_date: card.start_date ?? '',
         due_date: card.due_date ?? '',
     });
-    const commentForm = useForm({ body: '' });
 
-    const comments = card.comments ?? [];
-    const subtasks = card.subtasks ?? [];
+    const comments = mergeQueuedComments(
+        card.comments ?? [],
+        queuedComments,
+        auth.user ?? null,
+        initialCommentIDs.current,
+    );
+    const subtasks = (card.subtasks ?? []).map((subtask) =>
+        subtask.id in completedOverrides ? { ...subtask, completed_at: completedOverrides[subtask.id] } : subtask,
+    );
     const openSubtasks = subtasks.filter((subtask) => subtask.completed_at === null);
+    const canMove = canManageTaskActions({ canManageTasks }) && columns.length > 1;
     const currentColumn = columns.find((column) => column.id === card.board_column_id);
     const blocking = (card.dependencies ?? []).filter((dependency) => !dependency.completed_at);
     const due = dueMeta(card.due_date, card.completed_at);
     const otherCards = columns.flatMap((column) =>
         column.cards.filter((item) => item.id !== card.id).map((item) => ({ card: item, column })),
     );
+    const blockingMessage =
+        openSubtasks.length > 0 && blocking.length > 0
+            ? `Selesaikan semua sub-tugas dan tugas yang menjadi ketergantungan terlebih dahulu (${openSubtasks.length} sub-tugas belum selesai).`
+            : openSubtasks.length > 0
+              ? `Selesaikan semua sub-tugas terlebih dahulu (${openSubtasks.length} sub-tugas belum selesai).`
+              : `Selesaikan ${blocking.length} tugas yang menjadi ketergantungan terlebih dahulu.`;
 
     function saveDetails(event: FormEvent) {
         event.preventDefault();
@@ -881,8 +1103,15 @@ function CardDialog({
         form.patch(`/cards/${card.id}`, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: onClose,
+            onError: (errors) =>
+                onSaveFailed({ ...form.data }, Object.values(errors)[0] ?? 'Perubahan tugas gagal disimpan.'),
+            onHttpException: () => onSaveFailed({ ...form.data }, 'Perubahan tugas gagal disimpan.'),
+            onNetworkError: () => onSaveFailed({ ...form.data }, 'Koneksi terputus. Coba lagi saat jaringan stabil.'),
         });
+
+        // Close this card's form right away; the save continues in the
+        // background and can no longer close whichever card is open next.
+        onClose();
     }
 
     function toggleComplete() {
@@ -1008,21 +1237,34 @@ function CardDialog({
     }
 
     function toggleSubtask(subtask: Subtask) {
-        if (!canManageTasks || isPending(subtask) || busySubtask !== null) return;
+        if (!canManageTaskActions({ canManageTasks }) || isPending(subtask) || busySubtask !== null) return;
 
-        setBusySubtask(subtask.id);
         const completed = subtask.completed_at === null;
-        const next = subtasks.map((item) =>
-            item.id === subtask.id ? { ...item, completed_at: completed ? new Date().toISOString() : null } : item,
-        );
+        const completedAt = completed ? new Date().toISOString() : null;
+        const previous = subtask.completed_at;
+        const next = subtasks.map((item) => (item.id === subtask.id ? { ...item, completed_at: completedAt } : item));
 
-        router
-            .optimistic(subtasksUpdate(next))
-            .patch(
-                `/subtasks/${subtask.id}`,
-                { title: subtask.title, completed },
-                { preserveScroll: true, preserveState: true, onFinish: () => setBusySubtask(null) },
-            );
+        const revert = () => {
+            setCompletedOverrides((current) => ({ ...current, [subtask.id]: previous }));
+            setSubtaskError('Gagal memperbarui sub-tugas. Periksa izin Anda lalu coba lagi.');
+        };
+
+        setSubtaskError(null);
+        setBusySubtask(subtask.id);
+        setCompletedOverrides((current) => ({ ...current, [subtask.id]: completedAt }));
+
+        router.optimistic(subtasksUpdate(next)).patch(
+            `/subtasks/${subtask.id}`,
+            { title: subtask.title, completed },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onError: revert,
+                onHttpException: revert,
+                onNetworkError: revert,
+                onFinish: () => setBusySubtask(null),
+            },
+        );
     }
 
     async function destroySubtask(subtask: Subtask) {
@@ -1057,31 +1299,61 @@ function CardDialog({
 
     function sendComment(event: FormEvent) {
         event.preventDefault();
-        const body = commentForm.data.body.trim();
+        const body = commentDraft.trim();
         if (body === '' || !auth.user) return;
 
-        const comment: Comment = {
+        const item: QueuedComment = {
             id: temporaryID(),
-            card_id: card.id,
-            user_id: auth.user.id,
             body,
             created_at: new Date().toISOString(),
-            user: auth.user,
+            status: 'sending',
         };
 
-        commentForm.optimistic<ShowProps>((props) => ({
-            board: updateCardInBoard(props.board, card.id, (item) => {
-                const comments = [...(item.comments ?? []), comment];
+        // Clear the input immediately and let the queue deliver in order, so a
+        // second comment can be typed and sent while the first is in flight.
+        setCommentDraft('');
+        setQueuedComments((current) => [...current, item]);
+        commentQueue.current = commentQueue.current.then(() => deliverComment(item));
+    }
 
-                return { ...item, comments, comments_count: comments.length };
-            }),
-        }));
+    function failComment(item: QueuedComment) {
+        setQueuedComments((current) =>
+            current.map((comment) => (comment.id === item.id ? { ...comment, status: 'failed' } : comment)),
+        );
+    }
 
-        commentForm.post(`/cards/${card.id}/comments`, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => commentForm.reset(),
+    function deliverComment(item: QueuedComment) {
+        return new Promise<void>((resolve) => {
+            router.post(
+                `/cards/${card.id}/comments`,
+                { body: item.body },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onSuccess: () =>
+                        setQueuedComments((current) =>
+                            current.map((comment) =>
+                                comment.id === item.id ? { ...comment, status: 'sent' } : comment,
+                            ),
+                        ),
+                    onError: () => failComment(item),
+                    onHttpException: () => failComment(item),
+                    onNetworkError: () => failComment(item),
+                    onFinish: () => resolve(),
+                },
+            );
         });
+    }
+
+    function retryComment(item: QueuedComment) {
+        setQueuedComments((current) =>
+            current.map((comment) => (comment.id === item.id ? { ...comment, status: 'sending' } : comment)),
+        );
+        commentQueue.current = commentQueue.current.then(() => deliverComment(item));
+    }
+
+    function discardComment(commentId: number) {
+        setQueuedComments((current) => current.filter((comment) => comment.id !== commentId));
     }
 
     async function destroyComment(commentId: number) {
@@ -1197,16 +1469,7 @@ function CardDialog({
                         {(blocking.length > 0 || openSubtasks.length > 0) && !card.completed_at && (
                             <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                                 <IconLock className="mt-0.5 size-4 shrink-0" />
-                                <span>
-                                    Selesaikan{' '}
-                                    <span className="font-semibold">
-                                        {[
-                                            ...blocking.map((item) => `"${item.title}"`),
-                                            ...openSubtasks.map((item) => `sub-tugas "${item.title}"`),
-                                        ].join(', ')}
-                                    </span>{' '}
-                                    sebelum tugas ini bisa ditandai selesai.
-                                </span>
+                                <span>{blockingMessage}</span>
                             </div>
                         )}
                     </header>
@@ -1461,6 +1724,7 @@ function CardDialog({
                                     {subtaskForm.errors.title && (
                                         <p className="mt-1 text-xs text-rose-600">{subtaskForm.errors.title}</p>
                                     )}
+                                    {subtaskError && <p className="mt-1 text-xs text-rose-600">{subtaskError}</p>}
                                 </div>
 
                                 {canManageTasks && (
@@ -1515,7 +1779,7 @@ function CardDialog({
                                     </div>
                                 )}
 
-                                {canManageTasks && (
+                                {canMove && (
                                     <Field label="Pindahkan ke kolom" htmlFor="card-column">
                                         <Select
                                             id="card-column"
@@ -1611,14 +1875,48 @@ function CardDialog({
                                                             {comment.body}
                                                         </p>
                                                     </div>
-                                                    {mine && comment.id > 0 && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => void destroyComment(comment.id)}
-                                                            className="mt-1 px-1 py-0.5 text-[10px] font-medium text-slate-400 transition hover:text-rose-500 sm:text-slate-300 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                                                        >
-                                                            Hapus
-                                                        </button>
+                                                    {comment.status === 'sending' && (
+                                                        <p className="mt-1 flex items-center justify-end gap-1 px-1 text-[10px] font-medium text-slate-400">
+                                                            <Spinner className="size-3" />
+                                                            Mengirim…
+                                                        </p>
+                                                    )}
+                                                    {comment.status === 'failed' ? (
+                                                        <div className="mt-1 flex items-center justify-end gap-2 px-1 text-[10px] font-semibold">
+                                                            <span className="text-rose-600">Gagal terkirim</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    retryComment({
+                                                                        id: comment.id,
+                                                                        body: comment.body,
+                                                                        created_at: comment.created_at,
+                                                                        status: 'failed',
+                                                                    })
+                                                                }
+                                                                className="text-emerald-700 transition hover:text-emerald-600"
+                                                            >
+                                                                Coba lagi
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => discardComment(comment.id)}
+                                                                className="text-slate-400 transition hover:text-rose-600"
+                                                            >
+                                                                Hapus
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        mine &&
+                                                        comment.id > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void destroyComment(comment.id)}
+                                                                className="mt-1 px-1 py-0.5 text-[10px] font-medium text-slate-400 transition hover:text-rose-500 sm:text-slate-300 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                                                            >
+                                                                Hapus
+                                                            </button>
+                                                        )
                                                     )}
                                                 </div>
                                             </div>
@@ -1635,8 +1933,8 @@ function CardDialog({
                                     {auth.user && <Avatar user={auth.user} className="mb-1" />}
                                     <Textarea
                                         rows={1}
-                                        value={commentForm.data.body}
-                                        onChange={(event) => commentForm.setData('body', event.target.value)}
+                                        value={commentDraft}
+                                        onChange={(event) => setCommentDraft(event.target.value)}
                                         onKeyDown={(event) => {
                                             if (event.key === 'Enter' && !event.shiftKey) {
                                                 event.preventDefault();
@@ -1650,14 +1948,11 @@ function CardDialog({
                                         type="submit"
                                         size="icon"
                                         aria-label="Kirim komentar"
-                                        disabled={commentForm.processing || commentForm.data.body.trim() === ''}
+                                        disabled={commentDraft.trim() === ''}
                                     >
                                         <IconSend className="size-4" />
                                     </Button>
                                 </div>
-                                {commentForm.errors.body && (
-                                    <p className="mt-1 text-xs text-rose-600">{commentForm.errors.body}</p>
-                                )}
                             </form>
                         </div>
                     </div>

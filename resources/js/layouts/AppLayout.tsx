@@ -18,7 +18,7 @@ import {
 } from '../components/Icons';
 import { Avatar, Badge, cn } from '../components/ui';
 import { timeAgo } from '../lib/format';
-import { markAllNotificationsRead, openNotification } from '../lib/notifications';
+import { markAllNotificationsRead, openNotification, prefetchNotification } from '../lib/notifications';
 import type { Notification, SharedProps } from '../types';
 
 const navigation = [
@@ -324,6 +324,8 @@ function NotificationRow({ notification, onOpen }: { notification: Notification;
                 onOpen();
                 openNotification(notification);
             }}
+            onMouseEnter={() => prefetchNotification(notification)}
+            onFocus={() => prefetchNotification(notification)}
             className={cn(
                 'flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50',
                 unread && 'bg-emerald-50/40',

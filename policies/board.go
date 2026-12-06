@@ -26,10 +26,20 @@ func AssignCards(ctx context.Context, board *models.Board) auth.Ability[models.U
 	})
 }
 
+// ManageTasks is the single capability behind every card mutation: editing,
+// moving between columns, deleting, completing, and ticking subtasks. Moving a
+// card is an edit, not a separate permission, so both the card menu and the card
+// modal rely on can_manage_tasks.
 func ManageTasks(ctx context.Context, board *models.Board) auth.Ability[models.User] {
 	return boardPermission(ctx, board, func(permissions models.OrganizationPermissions) bool {
 		return permissions.CanManageTasks
 	})
+}
+
+// MoveCards names the move action while delegating to ManageTasks so the
+// permission check has exactly one definition.
+func MoveCards(ctx context.Context, board *models.Board) auth.Ability[models.User] {
+	return ManageTasks(ctx, board)
 }
 
 func boardMember(ctx context.Context, board *models.Board) auth.Ability[models.User] {

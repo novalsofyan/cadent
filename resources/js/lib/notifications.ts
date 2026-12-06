@@ -10,8 +10,21 @@ function xsrfToken(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
+// Warm the target page before the click so the notification itself only has to
+// navigate. Prefetching every notification on mount would download the whole
+// board payload for cards the user never opens, so callers prefetch on
+// hover/focus instead.
+export function prefetchNotification(notification: Notification) {
+    if (!notification.url) return;
+
+    router.prefetch(notification.url);
+}
+
 export function openNotification(notification: Notification) {
     if (notification.read_at === null) {
+        // Fire-and-forget: marking read must never delay opening the task. The
+        // old flow awaited a PATCH that redirected to the card page, adding a
+        // database write plus a second round trip before navigation started.
         void fetch(`/notifications/${notification.id}/read`, {
             method: 'PATCH',
             headers: {

@@ -95,8 +95,15 @@ func CompleteCard(ctx context.Context, card *models.Card) error {
 		return fmt.Errorf("find open subtasks: %w", err)
 	}
 
+	// Keep the message short: a card can carry many subtasks and listing each
+	// title turns a validation error into paragraphs of text.
 	if len(openSubtasks) > 0 {
-		return invalidInput("completed_at", fmt.Sprintf("Selesaikan sub-tugas \"%s\" terlebih dahulu.", openSubtasks[0].Title))
+		message := "Selesaikan semua sub-tugas terlebih dahulu."
+		if len(openSubtasks) > 1 {
+			message = fmt.Sprintf("Selesaikan semua sub-tugas terlebih dahulu (%d sub-tugas belum selesai).", len(openSubtasks))
+		}
+
+		return invalidInput("completed_at", message)
 	}
 
 	now := date.Now(ctx)

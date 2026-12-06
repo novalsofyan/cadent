@@ -4,7 +4,7 @@ import { IconBell, IconCheck } from '../../components/Icons';
 import { EmptyState, cn } from '../../components/ui';
 import AppLayout, { NotificationIcon } from '../../layouts/AppLayout';
 import { timeAgo } from '../../lib/format';
-import { markAllNotificationsRead, markNotificationRead } from '../../lib/notifications';
+import { markAllNotificationsRead, openNotification, prefetchNotification } from '../../lib/notifications';
 import type { Notification, SharedProps } from '../../types';
 
 const filters = [
@@ -139,7 +139,9 @@ function NotificationItem({ notification }: { notification: Notification }) {
     return (
         <button
             type="button"
-            onClick={() => markNotificationRead(notification)}
+            onClick={() => openNotification(notification)}
+            onMouseEnter={() => prefetchNotification(notification)}
+            onFocus={() => prefetchNotification(notification)}
             className={cn(
                 'flex w-full items-start gap-3 rounded-lg border bg-white p-2.5 text-left transition duration-150 hover:border-emerald-300 sm:items-center',
                 unread ? 'border-emerald-100' : 'border-slate-200/80 opacity-90',
