@@ -20,6 +20,7 @@ import {
     Menu,
     MessageSquare,
     Plus,
+    Search,
     Send,
     Settings,
     Shield,
@@ -36,6 +37,7 @@ export const IconBoard = Kanban;
 export const IconBuilding = Building2;
 export const IconBell = Bell;
 export const IconPlus = Plus;
+export const IconSearch = Search;
 export const IconCalendar = Calendar;
 export const IconCheck = Check;
 export const IconCircle = Circle;

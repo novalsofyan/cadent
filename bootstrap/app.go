@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
+	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/middleware"
 	"go.laravel.com/model"
@@ -42,6 +43,13 @@ func Options() laravel.Options {
 			})
 		},
 		Views: resources.Views,
+
+		Head: head.Config{
+			Defaults: head.Head{
+				TitleTemplate: "%s - Cadent",
+				SiteName:      "Cadent",
+			},
+		},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,

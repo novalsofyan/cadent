@@ -26,6 +26,16 @@ router.on('finish', () => {
 
 void createInertiaApp({
     serverHead: true,
+    title: (title) => {
+        // The server already renders "Halaman - Cadent" via the framework's
+        // title template, but each page's <Head> replaces it on hydration.
+        // Keep the suffix idempotent so server and client titles agree.
+        const appName = 'Cadent';
+        if (!title || title === appName) return appName;
+        if (title.endsWith(` - ${appName}`)) return title;
+
+        return `${title} - ${appName}`;
+    },
     progress: {
         color: '#F53003',
         delay: 200,
