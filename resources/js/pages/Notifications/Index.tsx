@@ -64,6 +64,7 @@ export default function Index({ items, unread, filter }: IndexProps) {
                         <Link
                             key={item.value}
                             href={item.value === 'all' ? '/notifications' : `/notifications?filter=${item.value}`}
+                            prefetch="mount"
                             preserveScroll
                             className={cn(
                                 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition',

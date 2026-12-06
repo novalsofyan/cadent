@@ -1,18 +1,23 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
-let lastVisitMethod = 'get';
+import { startMutationToasts } from './lib/toast';
+
+let lastVisit = { method: 'get', path: '' };
 
 router.on('start', (...args: unknown[]) => {
-    const detail = (args[0] as { detail?: { visit?: { method?: string } } } | undefined)?.detail;
-    lastVisitMethod = detail?.visit?.method ?? 'get';
+    const detail = (args[0] as { detail?: { visit?: { method?: string; url?: URL } } } | undefined)?.detail;
+    lastVisit = {
+        method: detail?.visit?.method ?? 'get',
+        path: detail?.visit?.url?.pathname ?? '',
+    };
 });
 
 router.on('success', () => {
-    // Prefetches make navigation instant, so keep them after plain page
-    // visits. Mutations can change data other cached pages show, so only
-    // those flush the cache. A browser refresh clears it entirely.
-    if (lastVisitMethod !== 'get') {
+    // Cached pages stay warm until the browser is refreshed, so navigation and
+    // mutations never pay for a refetch. The only exception is an auth change:
+    // another account must never see the previous session's cached pages.
+    if (lastVisit.method !== 'get' && (lastVisit.path === '/logout' || lastVisit.path === '/login')) {
         router.flushAll();
     }
 });
@@ -34,6 +39,8 @@ router.on('finish', () => {
     router.reload();
 });
 
+startMutationToasts();
+
 void createInertiaApp({
     serverHead: true,
     title: (title) => {
@@ -53,7 +60,9 @@ void createInertiaApp({
     },
     defaults: {
         prefetch: {
-            cacheFor: '5m',
+            // Kept for the whole session. The cache is in memory, so a browser
+            // refresh is what actually re-fetches everything.
+            cacheFor: '24d',
             hoverDelay: 50,
         },
         visitOptions: (_href, options) => ({

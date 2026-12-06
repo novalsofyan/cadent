@@ -12,7 +12,6 @@ import {
     Input,
     Modal,
     Select,
-    Spinner,
     cn,
     useConfirm,
 } from '../../components/ui';
@@ -124,7 +123,7 @@ export default function Index({ boards, organizations }: IndexProps) {
                         >
                             <Link
                                 href={`/boards/${board.id}`}
-                                prefetch={isPending(board) ? false : 'hover'}
+                                prefetch={isPending(board) ? false : 'mount'}
                                 onClick={(event) => {
                                     if (isPending(board)) event.preventDefault();
                                 }}
@@ -134,9 +133,7 @@ export default function Index({ boards, organizations }: IndexProps) {
                                     <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                                         <IconBoard className="size-5" />
                                     </span>
-                                    {isPending(board) ? (
-                                        <Badge tone="slate">Menyimpan…</Badge>
-                                    ) : board.organization ? (
+                                    {board.organization ? (
                                         <Badge tone="violet">
                                             <IconBuilding className="size-3" />
                                             {board.organization.name}
@@ -306,7 +303,6 @@ function CreateBoardModal({
                         Batal
                     </Button>
                     <Button type="submit" disabled={processing}>
-                        {processing && <Spinner />}
                         Buat papan
                     </Button>
                 </footer>

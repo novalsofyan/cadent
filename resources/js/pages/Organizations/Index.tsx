@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { IconBuilding, IconChevronRight, IconMail, IconPlus, IconUsers } from '../../components/Icons';
-import { Avatar, Badge, Button, EmptyState, Field, Input, Modal, Spinner } from '../../components/ui';
+import { Avatar, Badge, Button, EmptyState, Field, Input, Modal } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { isPending, temporaryID } from '../../lib/board';
 import { formatDate } from '../../lib/format';
@@ -113,7 +113,7 @@ export default function Index({ organizations, invitations }: IndexProps) {
                         <Link
                             key={organization.id}
                             href={`/organizations/${organization.id}`}
-                            prefetch={isPending(organization) ? false : 'hover'}
+                            prefetch={isPending(organization) ? false : 'mount'}
                             onClick={(event) => {
                                 if (isPending(organization)) event.preventDefault();
                             }}
@@ -123,7 +123,6 @@ export default function Index({ organizations, invitations }: IndexProps) {
                                 <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                                     <IconBuilding className="size-5" />
                                 </span>
-                                {isPending(organization) && <Badge tone="slate">Menyimpan…</Badge>}
                             </div>
 
                             <h3 className="mt-2.5 line-clamp-1 text-sm font-semibold text-slate-900 group-hover:text-emerald-700">
@@ -219,7 +218,6 @@ function CreateOrganizationModal({ open, onClose }: { open: boolean; onClose: ()
                         Batal
                     </Button>
                     <Button type="submit" disabled={processing}>
-                        {processing && <Spinner />}
                         Buat organisasi
                     </Button>
                 </footer>

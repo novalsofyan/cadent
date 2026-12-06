@@ -146,7 +146,7 @@ export default function Show({ organization, boards, invitations, memberRoles, p
                             <Link
                                 key={board.id}
                                 href={`/boards/${board.id}`}
-                                prefetch={isPending(board) ? false : 'hover'}
+                                prefetch={isPending(board) ? false : 'mount'}
                                 onClick={(event) => {
                                     if (isPending(board)) event.preventDefault();
                                 }}
@@ -837,7 +837,6 @@ function CreateBoardModal({
                         Batal
                     </Button>
                     <Button type="submit" disabled={processing}>
-                        {processing && <Spinner />}
                         Buat papan
                     </Button>
                 </footer>

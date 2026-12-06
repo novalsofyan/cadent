@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { IconCheckCircle, IconLogo, IconSparkles } from '../components/Icons';
+import { Toaster } from '../lib/toast';
 
 const highlights = [
     'Papan kanban dengan ketergantungan tugas',
@@ -21,6 +22,7 @@ export default function AuthLayout({
 }) {
     return (
         <div className="relative h-dvh overflow-x-hidden overflow-y-auto bg-[#f6f7fb] text-slate-900 lg:h-auto lg:min-h-screen lg:overflow-visible">
+            <Toaster />
             <div className="relative mx-auto grid min-h-full w-full max-w-6xl items-center gap-10 px-5 py-6 sm:px-8 lg:min-h-screen lg:grid-cols-2 lg:gap-16 lg:py-10">
                 <section className="hidden lg:block">
                     <Link href="/" className="inline-flex items-center gap-3">

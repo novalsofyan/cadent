@@ -28,7 +28,6 @@ import {
     Modal,
     ProgressBar,
     Select,
-    Spinner,
     Textarea,
     cn,
     useConfirm,
@@ -715,7 +714,7 @@ function CardItem({
             }}
             className={cn(
                 'group relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition duration-150',
-                pending ? 'cursor-wait opacity-80' : 'cursor-pointer hover:border-emerald-300 active:cursor-grabbing',
+                pending ? 'cursor-default' : 'cursor-pointer hover:border-emerald-300 active:cursor-grabbing',
                 card.completed_at && 'bg-white/70',
                 dragging && 'rotate-1 opacity-40',
             )}
@@ -736,9 +735,7 @@ function CardItem({
                         (!canManageTasks || pending) && 'cursor-default opacity-60',
                     )}
                 >
-                    {pending ? (
-                        <Spinner className="size-4" />
-                    ) : card.completed_at ? (
+                    {card.completed_at ? (
                         <IconCheckCircle className="size-5" />
                     ) : blocked ? (
                         <IconLock className="size-4" />
@@ -764,7 +761,6 @@ function CardItem({
                     )}
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        {pending && <Badge tone="slate">Menyimpan…</Badge>}
                         {due && (
                             <Badge
                                 tone={
@@ -879,7 +875,6 @@ function AddCard({ columnId }: { columnId: number }) {
 
             <div className="flex items-center gap-2">
                 <Button type="submit" disabled={processing}>
-                    {processing && <Spinner />}
                     Tambah
                 </Button>
                 <Button
@@ -958,7 +953,6 @@ function AddColumn({ boardId }: { boardId: string }) {
 
             <div className="mt-2 flex items-center gap-2">
                 <Button type="submit" disabled={processing}>
-                    {processing && <Spinner />}
                     Tambah
                 </Button>
                 <Button
@@ -1783,7 +1777,6 @@ function CardDialog({
                                     </Button>
                                     {canManageTasks && (
                                         <Button type="submit" disabled={form.processing}>
-                                            {form.processing && <Spinner />}
                                             Simpan perubahan
                                         </Button>
                                     )}
@@ -1842,12 +1835,6 @@ function CardDialog({
                                                             {comment.body}
                                                         </p>
                                                     </div>
-                                                    {comment.status === 'sending' && (
-                                                        <p className="mt-1 flex items-center justify-end gap-1 px-1 text-[10px] font-medium text-slate-400">
-                                                            <Spinner className="size-3" />
-                                                            Mengirim…
-                                                        </p>
-                                                    )}
                                                     {comment.status === 'failed' ? (
                                                         <div className="mt-1 flex items-center justify-end gap-2 px-1 text-[10px] font-semibold">
                                                             <span className="text-rose-600">Gagal terkirim</span>
@@ -1897,7 +1884,7 @@ function CardDialog({
                                 className="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5"
                             >
                                 <div className="flex items-end gap-2">
-                                    {auth.user && <Avatar user={auth.user} className="mb-1" />}
+                                    {auth.user && <Avatar user={auth.user} className="mb-0.5" />}
                                     <Textarea
                                         rows={1}
                                         value={commentDraft}
@@ -1916,6 +1903,7 @@ function CardDialog({
                                         size="icon"
                                         aria-label="Kirim komentar"
                                         disabled={commentDraft.trim() === ''}
+                                        className="size-10 shrink-0"
                                     >
                                         <IconSend className="size-4" />
                                     </Button>

@@ -131,7 +131,7 @@ export function startBoot(targets: BootTarget[]) {
     };
 
     items.forEach((item) => {
-        if (item.status === 'pending') router.prefetch(item.href, {}, { cacheFor: '10m' });
+        if (item.status === 'pending') router.prefetch(item.href, {}, { cacheFor: '24d' });
     });
 }
 
