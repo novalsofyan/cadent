@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"uuid"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -19,7 +20,7 @@ func BoardMemberIDs(ctx context.Context, board *models.Board) ([]int64, error) {
 		Pluck[int64](ctx, "user_id")
 }
 
-func CreateBoard(ctx context.Context, userID int64, name string, organizationID *int64) (*models.Board, error) {
+func CreateBoard(ctx context.Context, userID int64, name string, organizationID *uuid.UUID) (*models.Board, error) {
 	board := models.Board{UserID: userID, Name: name, OrganizationID: organizationID}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {

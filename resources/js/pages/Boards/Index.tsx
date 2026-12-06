@@ -227,7 +227,7 @@ function CreateBoardModal({
     const { auth } = usePage<SharedProps>().props;
     const form = useForm({
         name: '',
-        organization_id: '0',
+        organization_id: null as string | null,
     });
     const { data, setData, processing, errors, reset } = form;
 
@@ -235,7 +235,7 @@ function CreateBoardModal({
         event.preventDefault();
         const name = data.name.trim();
         if (name !== '' && auth.user) {
-            const organization = organizations.find((item) => item.id === Number(data.organization_id));
+            const organization = organizations.find((item) => item.id === data.organization_id);
             const board: BoardSummary = {
                 id: String(temporaryID()),
                 user_id: auth.user.id,
@@ -279,10 +279,12 @@ function CreateBoardModal({
                 <Field label="Bagikan ke" htmlFor="board-organization" error={errors.organization_id}>
                     <Select
                         id="board-organization"
-                        value={data.organization_id}
-                        onChange={(event) => setData('organization_id', event.target.value)}
+                        value={data.organization_id ?? ''}
+                        onChange={(event) =>
+                            setData('organization_id', event.target.value === '' ? null : event.target.value)
+                        }
                     >
-                        <option value="0">Pribadi (hanya saya)</option>
+                        <option value="">Pribadi (hanya saya)</option>
                         {organizations.map((organization) => (
                             <option key={organization.id} value={String(organization.id)}>
                                 {organization.name}

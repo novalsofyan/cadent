@@ -173,7 +173,7 @@ function CreateOrganizationModal({ open, onClose }: { open: boolean; onClose: ()
         const name = data.name.trim();
         if (name !== '' && auth.user) {
             const organization: Organization = {
-                id: temporaryID(),
+                id: String(temporaryID()),
                 user_id: auth.user.id,
                 name,
                 created_at: new Date().toISOString(),

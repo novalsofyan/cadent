@@ -2,6 +2,7 @@ package policies
 
 import (
 	"context"
+	"uuid"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -72,7 +73,7 @@ func ownsOrganizationAbility(organization *models.Organization) auth.Ability[mod
 	}
 }
 
-func ownsOrganization(ctx context.Context, userID, organizationID int64) (bool, error) {
+func ownsOrganization(ctx context.Context, userID int64, organizationID uuid.UUID) (bool, error) {
 	return db.Table("organizations").
 		WhereEq("id", organizationID).
 		WhereEq("user_id", userID).

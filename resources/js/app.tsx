@@ -1,10 +1,20 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+let lastVisitMethod = 'get';
+
+router.on('start', (...args: unknown[]) => {
+    const detail = (args[0] as { detail?: { visit?: { method?: string } } } | undefined)?.detail;
+    lastVisitMethod = detail?.visit?.method ?? 'get';
+});
+
 router.on('success', () => {
-    // Prefetches make navigation instant; clearing them after every completed
-    // visit keeps every next page fresh instead of serving a stale snapshot.
-    router.flushAll();
+    // Prefetches make navigation instant, so keep them after plain page
+    // visits. Mutations can change data other cached pages show, so only
+    // those flush the cache. A browser refresh clears it entirely.
+    if (lastVisitMethod !== 'get') {
+        router.flushAll();
+    }
 });
 
 let refreshAfterOptimistic = false;
@@ -43,7 +53,7 @@ void createInertiaApp({
     },
     defaults: {
         prefetch: {
-            cacheFor: '30s',
+            cacheFor: '5m',
             hoverDelay: 50,
         },
         visitOptions: (_href, options) => ({

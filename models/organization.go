@@ -3,12 +3,13 @@ package models
 import (
 	"context"
 	"time"
+	"uuid"
 
 	"go.laravel.com/db"
 )
 
 type Organization struct {
-	ID        int64     `json:"id"`
+	ID        uuid.UUID `json:"id"`
 	UserID    int64     `json:"user_id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -22,7 +23,7 @@ type Organization struct {
 	BoardsCount  *int               `json:"boards_count,omitzero" model:"count"`
 }
 
-func IsOrganizationMember(ctx context.Context, organizationID, userID int64) (bool, error) {
+func IsOrganizationMember(ctx context.Context, organizationID uuid.UUID, userID int64) (bool, error) {
 	return db.Table("organization_members").
 		WhereEq("organization_id", organizationID).
 		WhereEq("user_id", userID).

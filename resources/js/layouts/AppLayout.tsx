@@ -17,6 +17,7 @@ import {
     IconSettings,
 } from '../components/Icons';
 import { Avatar, Badge, cn } from '../components/ui';
+import { BootSplash } from '../components/BootSplash';
 import { timeAgo } from '../lib/format';
 import { markAllNotificationsRead, openNotification, prefetchNotification } from '../lib/notifications';
 import type { Notification, SharedProps } from '../types';
@@ -33,9 +34,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const { auth, organizations, status } = page.props;
     const errors = page.props.errors as Record<string, string> | undefined;
     const path = page.url.split('?')[0];
+    const bootTargets = [
+        ...navigation.map((item) => ({ href: item.href, label: item.label })),
+        ...organizations.map((organization) => ({
+            href: `/organizations/${organization.id}`,
+            label: organization.name,
+        })),
+    ];
 
     return (
         <div className="relative flex h-dvh flex-col overflow-hidden bg-[#f6f7fb] text-slate-900 lg:block lg:h-auto lg:min-h-screen lg:overflow-visible">
+            <BootSplash targets={bootTargets} />
+
             <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
                 <Brand />
 

@@ -122,8 +122,8 @@ func TestRolesWithTaskManagementCanMoveCardsAndCompleteSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	organizationURL := fmt.Sprintf("/organizations/%d", organization.ID)
-	client.From(organizationURL).ActingAs(&owner).Post(fmt.Sprintf("/organizations/%d/roles", organization.ID), url.Values{
+	organizationURL := fmt.Sprintf("/organizations/%s", organization.ID)
+	client.From(organizationURL).ActingAs(&owner).Post(fmt.Sprintf("/organizations/%s/roles", organization.ID), url.Values{
 		"name":             {"Editor"},
 		"can_manage_tasks": {"1"},
 	}).AssertRedirectBackWithoutErrors()
@@ -133,7 +133,7 @@ func TestRolesWithTaskManagementCanMoveCardsAndCompleteSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(organizationURL).ActingAs(&owner).Put(fmt.Sprintf("/organizations/%d/members/%d/role", organization.ID, member.ID), url.Values{
+	client.From(organizationURL).ActingAs(&owner).Put(fmt.Sprintf("/organizations/%s/members/%d/role", organization.ID, member.ID), url.Values{
 		"role_id": {fmt.Sprint(role.ID)},
 	}).AssertRedirectBackWithoutErrors()
 
@@ -192,8 +192,8 @@ func TestOrganizationRolesGrantInviteAssignAndTaskPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Post(fmt.Sprintf("/organizations/%d/roles", organization.ID), url.Values{
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Post(fmt.Sprintf("/organizations/%s/roles", organization.ID), url.Values{
 			"name":             {"Pengelola"},
 			"can_invite":       {"1"},
 			"can_assign":       {"1"},
@@ -205,13 +205,13 @@ func TestOrganizationRolesGrantInviteAssignAndTaskPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Put(fmt.Sprintf("/organizations/%d/members/%d/role", organization.ID, member.ID), url.Values{
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Put(fmt.Sprintf("/organizations/%s/members/%d/role", organization.ID, member.ID), url.Values{
 			"role_id": {fmt.Sprint(role.ID)},
 		}).AssertRedirectBackWithoutErrors()
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&member).
-		Post(fmt.Sprintf("/organizations/%d/invitations", organization.ID), url.Values{"email": {outsider.Email}}).
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&member).
+		Post(fmt.Sprintf("/organizations/%s/invitations", organization.ID), url.Values{"email": {outsider.Email}}).
 		AssertRedirectBackWithoutErrors()
 
 	client.From("/boards").ActingAs(&owner).Post("/boards", url.Values{
@@ -250,8 +250,8 @@ func TestOrganizationOwnersCanUpdateAndDeleteRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Post(fmt.Sprintf("/organizations/%d/roles", organization.ID), url.Values{
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Post(fmt.Sprintf("/organizations/%s/roles", organization.ID), url.Values{
 			"name":       {"Pengelola"},
 			"can_invite": {"1"},
 		}).AssertRedirectBackWithoutErrors()
@@ -261,8 +261,8 @@ func TestOrganizationOwnersCanUpdateAndDeleteRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Patch(fmt.Sprintf("/organizations/%d/roles/%d", organization.ID, role.ID), url.Values{
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Patch(fmt.Sprintf("/organizations/%s/roles/%d", organization.ID, role.ID), url.Values{
 			"name":             {"Admin"},
 			"can_assign":       {"1"},
 			"can_manage_tasks": {"1"},
@@ -276,8 +276,8 @@ func TestOrganizationOwnersCanUpdateAndDeleteRoles(t *testing.T) {
 		"can_manage_tasks": true,
 	})
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Delete(fmt.Sprintf("/organizations/%d/roles/%d", organization.ID, role.ID)).
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Delete(fmt.Sprintf("/organizations/%s/roles/%d", organization.ID, role.ID)).
 		AssertRedirectBackWithoutErrors()
 
 	client.AssertDatabaseMissing("organization_roles", db.Values{"id": role.ID})
@@ -299,11 +299,11 @@ func TestOrganizationRolesWithoutPermissionCannotInviteOrAssign(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&member).
-		Post(fmt.Sprintf("/organizations/%d/invitations", organization.ID), url.Values{"email": {outsider.Email}}).
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&member).
+		Post(fmt.Sprintf("/organizations/%s/invitations", organization.ID), url.Values{"email": {outsider.Email}}).
 		AssertForbidden()
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&member).
-		Post(fmt.Sprintf("/organizations/%d/roles", organization.ID), url.Values{"name": {"Admin"}}).
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&member).
+		Post(fmt.Sprintf("/organizations/%s/roles", organization.ID), url.Values{"name": {"Admin"}}).
 		AssertNotFound()
 }

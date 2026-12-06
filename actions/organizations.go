@@ -115,6 +115,6 @@ func RespondToInvitation(ctx context.Context, invitation *models.OrganizationInv
 		Type:   models.NotificationInvitation,
 		Title:  "Undangan diterima",
 		Body:   fmt.Sprintf("%s bergabung dengan %s.", invitee.Name, organization.Name),
-		URL:    fmt.Sprintf("/organizations/%d", organization.ID),
+		URL:    fmt.Sprintf("/organizations/%s", organization.ID),
 	})
 }

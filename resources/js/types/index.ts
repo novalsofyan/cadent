@@ -7,7 +7,7 @@ export interface User {
 
 export interface OrganizationRole {
     id: number;
-    organization_id: number;
+    organization_id: string;
     name: string;
     can_invite: boolean;
     can_assign: boolean;
@@ -22,7 +22,7 @@ export interface OrganizationPermissions {
 }
 
 export interface Organization {
-    id: number;
+    id: string;
     user_id: number;
     name: string;
     created_at: string;
@@ -35,7 +35,7 @@ export interface Organization {
 
 export interface OrganizationInvitation {
     id: number;
-    organization_id: number;
+    organization_id: string;
     user_id: number;
     invited_by_id: number;
     status: 'pending' | 'accepted' | 'declined';
@@ -72,7 +72,7 @@ export interface NotificationSummary {
 export interface BoardSummary {
     id: string;
     user_id: number;
-    organization_id: number | null;
+    organization_id: string | null;
     name: string;
     created_at: string;
     organization?: Organization;

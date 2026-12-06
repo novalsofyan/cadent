@@ -251,7 +251,7 @@ function OrganizationName({ organization }: { organization: Organization }) {
     );
 }
 
-function InviteForm({ organizationId }: { organizationId: number }) {
+function InviteForm({ organizationId }: { organizationId: string }) {
     const { data, setData, post, processing, errors, reset } = useForm({ email: '' });
 
     function submit(event: FormEvent) {

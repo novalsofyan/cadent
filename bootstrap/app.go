@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"uuid"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -96,7 +98,7 @@ func share(r *web.Request) (inertia.Props, error) {
 
 	organizationIDs, err := db.Table("organization_members").
 		WhereEq("user_id", user.ID).
-		Pluck[int64](r, "organization_id")
+		Pluck[uuid.UUID](r, "organization_id")
 	if err != nil {
 		return nil, err
 	}

@@ -3,13 +3,14 @@ package models
 import (
 	"context"
 	"time"
+	"uuid"
 
 	"go.laravel.com/db"
 )
 
 type OrganizationRole struct {
 	ID             int64     `json:"id"`
-	OrganizationID int64     `json:"organization_id"`
+	OrganizationID uuid.UUID `json:"organization_id"`
 	Name           string    `json:"name"`
 	CanInvite      bool      `json:"can_invite" db:",default"`
 	CanAssign      bool      `json:"can_assign" db:",default"`
@@ -29,7 +30,7 @@ type OrganizationPermissions struct {
 	CanManageTasks bool `json:"can_manage_tasks"`
 }
 
-func PermissionsFor(ctx context.Context, organizationID, userID int64) (OrganizationPermissions, error) {
+func PermissionsFor(ctx context.Context, organizationID uuid.UUID, userID int64) (OrganizationPermissions, error) {
 	owner, err := db.Table("organizations").
 		WhereEq("id", organizationID).
 		WhereEq("user_id", userID).
@@ -79,7 +80,7 @@ func PermissionsFor(ctx context.Context, organizationID, userID int64) (Organiza
 }
 
 // MemberRoles maps each member's user id to the role assigned to them.
-func MemberRoles(ctx context.Context, organizationID int64) (map[int64]int64, error) {
+func MemberRoles(ctx context.Context, organizationID uuid.UUID) (map[int64]int64, error) {
 	rows, err := db.Table("organization_members").
 		WhereEq("organization_id", organizationID).
 		WhereNotNull("role_id").

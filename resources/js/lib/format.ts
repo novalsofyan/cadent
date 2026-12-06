@@ -75,10 +75,19 @@ export function timeAgo(value: string): string {
 
 const avatarPalette = ['bg-emerald-600', 'bg-sky-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600', 'bg-slate-600'];
 
-export function avatarClass(id: number | undefined): string {
-    const index = Math.abs(id ?? 0) % avatarPalette.length;
+export function avatarClass(id: number | string | undefined): string {
+    const value = typeof id === 'string' ? hashString(id) : Math.abs(id ?? 0);
 
-    return avatarPalette[index];
+    return avatarPalette[value % avatarPalette.length];
+}
+
+function hashString(value: string): number {
+    let hash = 0;
+    for (let index = 0; index < value.length; index++) {
+        hash = (hash * 31 + value.charCodeAt(index)) | 0;
+    }
+
+    return Math.abs(hash);
 }
 
 export function initials(name: string): string {

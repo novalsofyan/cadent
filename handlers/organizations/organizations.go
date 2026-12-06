@@ -1,6 +1,8 @@
 package organizations
 
 import (
+	"uuid"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -27,7 +29,7 @@ func Index(r *web.Request) *web.Response {
 
 	organizationIDs, err := db.Table("organization_members").
 		WhereEq("user_id", user.ID).
-		Pluck[int64](r, "organization_id")
+		Pluck[uuid.UUID](r, "organization_id")
 	if err != nil {
 		return web.Fail(err)
 	}

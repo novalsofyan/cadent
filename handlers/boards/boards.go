@@ -1,6 +1,8 @@
 package boards
 
 import (
+	"uuid"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -23,14 +25,13 @@ func (f *Name) Rules() validation.Rules {
 }
 
 type NewBoard struct {
-	Name           string `json:"name"`
-	OrganizationID int64  `json:"organization_id"`
+	Name           string     `json:"name"`
+	OrganizationID *uuid.UUID `json:"organization_id"`
 }
 
 func (f *NewBoard) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(80)),
-		rule.Field(&f.OrganizationID, rule.Min(0)),
 	)
 }
 
@@ -141,9 +142,9 @@ func Store(r *web.Request) *web.Response {
 
 	user := models.CurrentUser(r)
 
-	var organizationID *int64
-	if form.OrganizationID > 0 {
-		member, err := models.IsOrganizationMember(r, form.OrganizationID, user.ID)
+	var organizationID *uuid.UUID
+	if form.OrganizationID != nil {
+		member, err := models.IsOrganizationMember(r, *form.OrganizationID, user.ID)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -151,7 +152,7 @@ func Store(r *web.Request) *web.Response {
 			return web.Invalid("organization_id", "Anda bukan anggota organisasi tersebut.")
 		}
 
-		organizationID = &form.OrganizationID
+		organizationID = form.OrganizationID
 	}
 
 	board, err := actions.CreateBoard(r, user.ID, form.Name, organizationID)
@@ -201,10 +202,10 @@ func Destroy(r *web.Request) *web.Response {
 	return web.RedirectRoute("boards.index")
 }
 
-func organizationIDsOf(r *web.Request, userID int64) ([]int64, error) {
+func organizationIDsOf(r *web.Request, userID int64) ([]uuid.UUID, error) {
 	return db.Table("organization_members").
 		WhereEq("user_id", userID).
-		Pluck[int64](r, "organization_id")
+		Pluck[uuid.UUID](r, "organization_id")
 }
 
 func boardMembers(r *web.Request, board *models.Board) ([]models.User, error) {

@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"time"
+	"uuid"
+)
 
 type InvitationStatus string
 
@@ -12,7 +15,7 @@ const (
 
 type OrganizationInvitation struct {
 	ID             int64            `json:"id"`
-	OrganizationID int64            `json:"organization_id"`
+	OrganizationID uuid.UUID        `json:"organization_id"`
 	UserID         int64            `json:"user_id"`
 	InvitedByID    int64            `json:"invited_by_id"`
 	Status         InvitationStatus `json:"status" db:",default"`

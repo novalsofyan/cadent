@@ -141,7 +141,7 @@ func TestOrganizationAndAccountPagesRender(t *testing.T) {
 
 	client.ActingAs(&user).Get("/organizations").AssertOK().AssertInertia("Organizations/Index")
 	client.ActingAs(&user).
-		Get(fmt.Sprintf("/organizations/%d", organization.ID)).
+		Get(fmt.Sprintf("/organizations/%s", organization.ID)).
 		AssertOK().
 		AssertInertia("Organizations/Show").
 		AssertProp("organization.name", "Acme").
@@ -163,8 +163,8 @@ func TestOrganizationMembersCanShareBoards(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.From(fmt.Sprintf("/organizations/%d", organization.ID)).ActingAs(&owner).
-		Post(fmt.Sprintf("/organizations/%d/invitations", organization.ID), url.Values{"email": {member.Email}}).
+	client.From(fmt.Sprintf("/organizations/%s", organization.ID)).ActingAs(&owner).
+		Post(fmt.Sprintf("/organizations/%s/invitations", organization.ID), url.Values{"email": {member.Email}}).
 		AssertRedirectBackWithoutErrors()
 
 	invitation, err := model.Query[models.OrganizationInvitation]().WhereEq("user_id", member.ID).First(client.Context())

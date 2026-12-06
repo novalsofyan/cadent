@@ -11,4 +11,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000005_create_collaboration_tables", Run: createCollaborationTables},
 	{Name: "0001_01_01_000006_create_role_and_subtask_tables", Run: createRoleAndSubtaskTables},
 	{Name: "0001_01_01_000007_board_ids_to_uuid", Run: boardIDsToUUID},
+	{Name: "0001_01_01_000008_organization_ids_to_uuid", Run: organizationIDsToUUID},
 }
