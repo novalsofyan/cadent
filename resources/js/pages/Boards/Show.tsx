@@ -898,7 +898,7 @@ function AddCard({ columnId }: { columnId: number }) {
     );
 }
 
-function AddColumn({ boardId }: { boardId: number }) {
+function AddColumn({ boardId }: { boardId: string }) {
     const [open, setOpen] = useState(false);
     const form = useForm({ name: '' });
     const { data, setData, processing, errors, reset } = form;

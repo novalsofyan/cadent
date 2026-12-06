@@ -46,11 +46,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Get("/boards", boards.Index).Name("boards.index")
 		route.Post("/boards", boards.Store)
-		route.Get("/boards/{board}", boards.Show).Name("boards.show")
-		route.Patch("/boards/{board}", boards.Update)
-		route.Delete("/boards/{board}", boards.Destroy)
+		route.Get("/boards/{board}", boards.Show).Where("board", routing.UUID).Name("boards.show")
+		route.Patch("/boards/{board}", boards.Update).Where("board", routing.UUID)
+		route.Delete("/boards/{board}", boards.Destroy).Where("board", routing.UUID)
 
-		route.Post("/boards/{board}/columns", columns.Store)
+		route.Post("/boards/{board}/columns", columns.Store).Where("board", routing.UUID)
 		route.Patch("/columns/{column}", columns.Update)
 		route.Delete("/columns/{column}", columns.Destroy)
 

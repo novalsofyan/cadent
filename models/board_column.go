@@ -1,10 +1,13 @@
 package models
 
-import "time"
+import (
+	"time"
+	"uuid"
+)
 
 type BoardColumn struct {
 	ID        int64     `json:"id"`
-	BoardID   int64     `json:"board_id"`
+	BoardID   uuid.UUID `json:"board_id"`
 	Name      string    `json:"name"`
 	Position  int64     `json:"position"`
 	CreatedAt time.Time `json:"created_at"`

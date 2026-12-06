@@ -237,7 +237,7 @@ function CreateBoardModal({
         if (name !== '' && auth.user) {
             const organization = organizations.find((item) => item.id === Number(data.organization_id));
             const board: BoardSummary = {
-                id: temporaryID(),
+                id: String(temporaryID()),
                 user_id: auth.user.id,
                 organization_id: organization?.id ?? null,
                 name,

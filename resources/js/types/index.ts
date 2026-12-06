@@ -70,7 +70,7 @@ export interface NotificationSummary {
 }
 
 export interface BoardSummary {
-    id: number;
+    id: string;
     user_id: number;
     organization_id: number | null;
     name: string;
@@ -116,7 +116,7 @@ export interface Card {
 
 export interface BoardColumn {
     id: number;
-    board_id: number;
+    board_id: string;
     name: string;
     position: number;
     cards: Card[];

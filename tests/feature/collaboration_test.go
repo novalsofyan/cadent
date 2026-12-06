@@ -48,7 +48,7 @@ func TestCardsCannotBeCompletedWhileADependencyIsOpen(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	design := createCard(t, client, &user, boardURL, columns[0].ID, "Desain")
 	build := createCard(t, client, &user, boardURL, columns[0].ID, "Implementasi")
@@ -74,7 +74,7 @@ func TestDependenciesCannotFormACycle(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	first := createCard(t, client, &user, boardURL, columns[0].ID, "Pertama")
 	second := createCard(t, client, &user, boardURL, columns[0].ID, "Kedua")
@@ -92,7 +92,7 @@ func TestCardsShowStartDatesAndDeadlinesOnTheBoard(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/columns/%d/cards", columns[0].ID), url.Values{
 		"title":      {"Rilis versi 1"},
@@ -112,7 +112,7 @@ func TestUsersCanCommentOnACard(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &user, boardURL, columns[0].ID, "Tulis dokumentasi")
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/cards/%d/comments", card.ID), url.Values{
@@ -188,12 +188,12 @@ func TestOrganizationMembersCanShareBoards(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.ActingAs(&member).Get(fmt.Sprintf("/boards/%d", board.ID)).
+	client.ActingAs(&member).Get(fmt.Sprintf("/boards/%s", board.ID)).
 		AssertOK().
 		AssertInertia("Boards/Show")
 
 	outsider := client.Create(factories.User)
-	client.ActingAs(&outsider).Get(fmt.Sprintf("/boards/%d", board.ID)).AssertNotFound()
+	client.ActingAs(&outsider).Get(fmt.Sprintf("/boards/%s", board.ID)).AssertNotFound()
 }
 
 func TestAssigningATaskNotifiesTheMember(t *testing.T) {
@@ -202,7 +202,7 @@ func TestAssigningATaskNotifiesTheMember(t *testing.T) {
 	member := client.Create(factories.User)
 	board, columns, _ := sharedBoard(t, client, owner, member)
 
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &owner, boardURL, columns[0].ID, "Siapkan laporan")
 
 	client.From(boardURL).ActingAs(&owner).Put(fmt.Sprintf("/cards/%d/assignees", card.ID), url.Values{

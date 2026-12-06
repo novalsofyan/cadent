@@ -1,9 +1,12 @@
 package models
 
-import "time"
+import (
+	"time"
+	"uuid"
+)
 
 type Board struct {
-	ID             int64     `json:"id"`
+	ID             uuid.UUID `json:"id"`
 	UserID         int64     `json:"user_id"`
 	OrganizationID *int64    `json:"organization_id"`
 	Name           string    `json:"name"`

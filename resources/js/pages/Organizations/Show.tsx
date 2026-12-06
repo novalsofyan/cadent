@@ -525,7 +525,7 @@ function CreateBoardModal({
         const name = data.name.trim();
         if (name !== '' && auth.user) {
             const board: BoardSummary = {
-                id: temporaryID(),
+                id: String(temporaryID()),
                 user_id: auth.user.id,
                 organization_id: organization.id,
                 name,

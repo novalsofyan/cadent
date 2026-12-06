@@ -18,7 +18,7 @@ func TestSoloBoardsAutoAssignNewCardsToTheOwner(t *testing.T) {
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Pribadi")
 
-	card := createCard(t, client, &user, fmt.Sprintf("/boards/%d", board.ID), columns[0].ID, "Tugas sendiri")
+	card := createCard(t, client, &user, fmt.Sprintf("/boards/%s", board.ID), columns[0].ID, "Tugas sendiri")
 
 	client.AssertDatabaseHas("card_assignees", db.Values{"card_id": card.ID, "user_id": user.ID})
 }
@@ -28,7 +28,7 @@ func TestSharedBoardsAutoAssignTheCreatorAndRequireAnAssignee(t *testing.T) {
 	owner := client.Create(factories.User)
 	member := client.Create(factories.User)
 	board, columns, _ := sharedBoard(t, client, owner, member)
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	card := createCard(t, client, &owner, boardURL, columns[0].ID, "Tugas bersama")
 
@@ -48,7 +48,7 @@ func TestCardsCannotBeCompletedUntilEverySubtaskIsDone(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &user, boardURL, columns[0].ID, "Rilis")
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/cards/%d/subtasks", card.ID), url.Values{
@@ -82,7 +82,7 @@ func TestSubtasksCanBeToggledBackToIncomplete(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &user, boardURL, columns[0].ID, "Rilis")
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/cards/%d/subtasks", card.ID), url.Values{
@@ -151,7 +151,7 @@ func TestRolesWithTaskManagementCanMoveCardsAndCompleteSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &owner, boardURL, columns[0].ID, "Kerjakan")
 
 	client.From(boardURL).ActingAs(&member).Post(fmt.Sprintf("/cards/%d/subtasks", card.ID), url.Values{
@@ -228,7 +228,7 @@ func TestOrganizationRolesGrantInviteAssignAndTaskPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 	card := createCard(t, client, &owner, boardURL, columns[0].ID, "Kerjakan")
 
 	client.From(boardURL).ActingAs(&member).Put(fmt.Sprintf("/cards/%d/assignees", card.ID), url.Values{

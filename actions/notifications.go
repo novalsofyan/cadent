@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"uuid"
 
 	"go.laravel.com/date"
 	"go.laravel.com/model"
@@ -169,6 +170,6 @@ func deadlineRecipients(card *models.Card) []int64 {
 	return []int64{card.Column.Board.UserID}
 }
 
-func cardURL(boardID, cardID int64) string {
-	return fmt.Sprintf("/boards/%d?card=%d", boardID, cardID)
+func cardURL(boardID uuid.UUID, cardID int64) string {
+	return fmt.Sprintf("/boards/%s?card=%d", boardID, cardID)
 }

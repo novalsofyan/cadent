@@ -29,7 +29,7 @@ func TestTheBoardPageShowsItsColumnsAndCards(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/columns/%d/cards", columns[0].ID), url.Values{
 		"title":       {"Tulis dokumentasi"},
@@ -44,20 +44,34 @@ func TestTheBoardPageShowsItsColumnsAndCards(t *testing.T) {
 		AssertProp("board.columns.0.cards.0.title", "Tulis dokumentasi")
 }
 
+func TestBoardsUseUUIDv7URLs(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	board, _ := createBoard(t, client, &user, "Roadmap")
+
+	id := board.ID.String()
+	if len(id) != 36 || id[14] != '7' {
+		t.Fatalf("expected a UUIDv7 board key, got %q", id)
+	}
+
+	client.ActingAs(&user).Get("/boards/1").AssertNotFound()
+	client.ActingAs(&user).Get("/boards/" + id).AssertOK()
+}
+
 func TestUsersCannotOpenAnotherUsersBoard(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)
 	other := client.Create(factories.User)
 	board, _ := createBoard(t, client, &owner, "Private")
 
-	client.ActingAs(&other).Get(fmt.Sprintf("/boards/%d", board.ID)).AssertNotFound()
+	client.ActingAs(&other).Get(fmt.Sprintf("/boards/%s", board.ID)).AssertNotFound()
 }
 
 func TestUsersCanMoveACardToAnotherColumn(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	board, columns := createBoard(t, client, &user, "Roadmap")
-	boardURL := fmt.Sprintf("/boards/%d", board.ID)
+	boardURL := fmt.Sprintf("/boards/%s", board.ID)
 
 	client.From(boardURL).ActingAs(&user).Post(fmt.Sprintf("/columns/%d/cards", columns[0].ID), url.Values{
 		"title": {"Rilis versi pertama"},
