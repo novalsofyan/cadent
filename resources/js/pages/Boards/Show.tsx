@@ -316,8 +316,6 @@ export default function Show({ board, members, canManageBoard, canAssign, canMan
                                 if (draggingId !== null) moveCard(draggingId, column.id, position);
                                 setDraggingId(null);
                             }}
-                            columns={board.columns}
-                            onMoveCard={moveCard}
                             onOpenCard={setActiveCardId}
                             onDestroy={() => void destroyColumn(column)}
                         />
@@ -360,6 +358,7 @@ function mergeQueuedComments(
     baseline: Set<number>,
 ): DisplayComment[] {
     const unmatched = [...server];
+    const matched = new Set<number>();
     const pending: DisplayComment[] = [];
 
     for (const item of queued) {
@@ -368,11 +367,17 @@ function mergeQueuedComments(
             // server copy of a queued one; an older identical body must not
             // swallow the newly typed comment.
             const index = unmatched.findIndex(
-                (comment) => !baseline.has(comment.id) && comment.user_id === user?.id && comment.body === item.body,
+                (comment) =>
+                    !baseline.has(comment.id) &&
+                    !matched.has(comment.id) &&
+                    comment.user_id === user?.id &&
+                    comment.body === item.body,
             );
 
             if (index !== -1) {
-                unmatched.splice(index, 1);
+                // Keep the server copy on screen and consume it one-to-one so a
+                // sent comment is replaced instead of disappearing.
+                matched.add(unmatched[index].id);
                 continue;
             }
         }
@@ -492,26 +497,22 @@ const columnAccent = ['bg-emerald-400', 'bg-amber-400', 'bg-sky-400', 'bg-emeral
 
 function ColumnView({
     column,
-    columns,
     draggable,
     canManageTasks,
     draggingId,
     onDragStart,
     onDragEnd,
     onDrop,
-    onMoveCard,
     onOpenCard,
     onDestroy,
 }: {
     column: BoardColumn;
-    columns: BoardColumn[];
     draggable: boolean;
     canManageTasks: boolean;
     draggingId: number | null;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
     onDrop: (position: number) => void;
-    onMoveCard: (cardId: number, columnId: number, position: number) => void;
     onOpenCard: (cardId: number) => void;
     onDestroy: () => void;
 }) {
@@ -561,14 +562,12 @@ function ColumnView({
                     <CardItem
                         key={card.id}
                         card={card}
-                        columns={columns}
                         draggable={draggable}
                         canManageTasks={canManageTasks}
                         dragging={draggingId === card.id}
                         onDragStart={onDragStart}
                         onDragEnd={onDragEnd}
                         onDropPosition={() => onDrop(index)}
-                        onMoveCard={onMoveCard}
                         onOpen={() => onOpenCard(card.id)}
                     />
                 ))}
@@ -633,28 +632,23 @@ function ColumnName({ column, editable }: { column: BoardColumn; editable: boole
 
 function CardItem({
     card,
-    columns,
     draggable,
     canManageTasks,
     dragging,
     onDragStart,
     onDragEnd,
     onDropPosition,
-    onMoveCard,
     onOpen,
 }: {
     card: Card;
-    columns: BoardColumn[];
     draggable: boolean;
     canManageTasks: boolean;
     dragging: boolean;
     onDragStart: (cardId: number) => void;
     onDragEnd: () => void;
     onDropPosition: () => void;
-    onMoveCard: (cardId: number, columnId: number, position: number) => void;
     onOpen: () => void;
 }) {
-    const canMove = canManageTaskActions({ canManageTasks }) && columns.length > 1;
     const pending = isPending(card);
     const [completing, setCompleting] = useState(false);
     const due = dueMeta(card.due_date, card.completed_at);
@@ -807,33 +801,6 @@ function CardItem({
                         )}
                         {assignees.length > 0 && <AvatarStack users={assignees} />}
                     </div>
-
-                    {canMove && !pending && (
-                        <div className="mt-2.5" onClick={(event) => event.stopPropagation()}>
-                            <select
-                                value=""
-                                onChange={(event) => {
-                                    const columnId = Number(event.target.value);
-                                    if (columnId > 0) {
-                                        onMoveCard(card.id, columnId, Number.MAX_SAFE_INTEGER);
-                                    }
-                                }}
-                                aria-label={`Pindahkan ${card.title} ke kolom`}
-                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:border-slate-300 focus:border-emerald-400 focus:outline-none"
-                            >
-                                <option value="" disabled>
-                                    Pindahkan ke…
-                                </option>
-                                {columns
-                                    .filter((column) => column.id !== card.board_column_id)
-                                    .map((column) => (
-                                        <option key={column.id} value={column.id}>
-                                            {column.name}
-                                        </option>
-                                    ))}
-                            </select>
-                        </div>
-                    )}
                 </div>
 
                 <IconGrip className="mt-0.5 hidden size-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 lg:block" />
