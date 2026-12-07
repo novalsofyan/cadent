@@ -46,4 +46,3 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
 - `optimistic-crud` — Optimistic create/update/delete UI, temporary records, pending feedback, serialized creates, rollback, and shared optimistic UI state.
-- `netlify-deployment` — Deploying the app as a Netlify Function, including the embedded Vite manifest, proxy/host handling, environment variables, and production checks.

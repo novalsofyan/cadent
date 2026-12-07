@@ -1,0 +1,235 @@
+{
+  "_AppLayout-Do-JQrQf.js": {
+    "file": "assets/AppLayout-Do-JQrQf.js",
+    "name": "AppLayout",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "resources/js/app.tsx",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "_AuthLayout-B2LzZcCr.js": {
+    "file": "assets/AuthLayout-B2LzZcCr.js",
+    "name": "AuthLayout",
+    "imports": [
+      "_toast-Dd9lQkbh.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "_board-XgiHAXLi.js": {
+    "file": "assets/board-XgiHAXLi.js",
+    "name": "board"
+  },
+  "_jsx-runtime-BZi9cxqW.js": {
+    "file": "assets/jsx-runtime-BZi9cxqW.js",
+    "name": "jsx-runtime",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js"
+    ]
+  },
+  "_react-BbggMMhK.js": {
+    "file": "assets/react-BbggMMhK.js",
+    "name": "react",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js"
+    ]
+  },
+  "_rolldown-runtime-WkwZ5CU-.js": {
+    "file": "assets/rolldown-runtime-WkwZ5CU-.js",
+    "name": "rolldown-runtime"
+  },
+  "_toast-Dd9lQkbh.js": {
+    "file": "assets/toast-Dd9lQkbh.js",
+    "name": "toast",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_react-BbggMMhK.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/css/app.css": {
+    "file": "assets/app-COUdKn8P.css",
+    "name": "app",
+    "names": [
+      "app.css"
+    ],
+    "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/images/laravel.svg": {
+    "file": "assets/laravel-CCbr4B_e.svg",
+    "src": "resources/images/laravel.svg"
+  },
+  "resources/images/sky.webp": {
+    "file": "assets/sky-BTTfQZfb.webp",
+    "src": "resources/images/sky.webp"
+  },
+  "resources/js/app.tsx": {
+    "file": "assets/app-Die0vckS.js",
+    "name": "app",
+    "src": "resources/js/app.tsx",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ],
+    "dynamicImports": [
+      "resources/js/pages/Auth/Login.tsx",
+      "resources/js/pages/Auth/Register.tsx",
+      "resources/js/pages/Boards/Index.tsx",
+      "resources/js/pages/Boards/Show.tsx",
+      "resources/js/pages/Error.tsx",
+      "resources/js/pages/Notifications/Index.tsx",
+      "resources/js/pages/Organizations/Index.tsx",
+      "resources/js/pages/Organizations/Show.tsx",
+      "resources/js/pages/Settings/Edit.tsx",
+      "resources/js/pages/Welcome.tsx"
+    ],
+    "css": [
+      "assets/app-COUdKn8P.css"
+    ]
+  },
+  "resources/js/pages/Auth/Login.tsx": {
+    "file": "assets/Login-Dfjfet1e.js",
+    "name": "Login",
+    "src": "resources/js/pages/Auth/Login.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_toast-Dd9lQkbh.js",
+      "_AuthLayout-B2LzZcCr.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Auth/Register.tsx": {
+    "file": "assets/Register-BrL5stXW.js",
+    "name": "Register",
+    "src": "resources/js/pages/Auth/Register.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_toast-Dd9lQkbh.js",
+      "_AuthLayout-B2LzZcCr.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Boards/Index.tsx": {
+    "file": "assets/Index-DgG2HiGU.js",
+    "name": "Index",
+    "src": "resources/js/pages/Boards/Index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "_board-XgiHAXLi.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Boards/Show.tsx": {
+    "file": "assets/Show-EoUDI1_W.js",
+    "name": "Show",
+    "src": "resources/js/pages/Boards/Show.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "_board-XgiHAXLi.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Error.tsx": {
+    "file": "assets/Error-CNqFv-Dn.js",
+    "name": "Error",
+    "src": "resources/js/pages/Error.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Notifications/Index.tsx": {
+    "file": "assets/Index-9r_i94bC.js",
+    "name": "Index",
+    "src": "resources/js/pages/Notifications/Index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "resources/js/app.tsx",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Organizations/Index.tsx": {
+    "file": "assets/Index-qReLC_rw.js",
+    "name": "Index",
+    "src": "resources/js/pages/Organizations/Index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "_board-XgiHAXLi.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Organizations/Show.tsx": {
+    "file": "assets/Show-I-YENmBb.js",
+    "name": "Show",
+    "src": "resources/js/pages/Organizations/Show.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "_board-XgiHAXLi.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Settings/Edit.tsx": {
+    "file": "assets/Edit-BmgUdI2j.js",
+    "name": "Edit",
+    "src": "resources/js/pages/Settings/Edit.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_toast-Dd9lQkbh.js",
+      "_react-BbggMMhK.js",
+      "_AppLayout-Do-JQrQf.js",
+      "_jsx-runtime-BZi9cxqW.js"
+    ]
+  },
+  "resources/js/pages/Welcome.tsx": {
+    "file": "assets/Welcome-BAzh5NW8.js",
+    "name": "Welcome",
+    "src": "resources/js/pages/Welcome.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_react-BbggMMhK.js",
+      "_jsx-runtime-BZi9cxqW.js",
+      "resources/js/app.tsx"
+    ],
+    "dynamicImports": [
+      "resources/js/welcome/terrain.ts"
+    ],
+    "assets": [
+      "assets/laravel-CCbr4B_e.svg",
+      "assets/sky-BTTfQZfb.webp"
+    ]
+  },
+  "resources/js/welcome/terrain.ts": {
+    "file": "assets/terrain-DPhPeVir.js",
+    "name": "terrain",
+    "src": "resources/js/welcome/terrain.ts",
+    "isDynamicEntry": true
+  }
+}

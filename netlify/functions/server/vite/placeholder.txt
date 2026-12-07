@@ -1,2 +1,0 @@
-The Netlify build copies public/build/manifest.json into this directory so the
-Go function can embed it.
