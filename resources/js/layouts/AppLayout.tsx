@@ -10,17 +10,23 @@ import {
     IconBuilding,
     IconCheckCircle,
     IconClock,
-    IconLogo,
     IconLogout,
     IconMail,
     IconMessage,
     IconSettings,
 } from '../components/Icons';
 import { Avatar, Badge, cn } from '../components/ui';
+import { BrandMark } from '../components/Brand';
 import { BootSplash } from '../components/BootSplash';
 import { timeAgo } from '../lib/format';
-import { markAllNotificationsRead, openNotification, prefetchNotification } from '../lib/notifications';
-import { isNotificationRead, prefetchNotificationSummary, useNotificationSummary } from '../lib/query';
+import {
+    isNotificationRead,
+    prefetchNotification,
+    useNotificationActions,
+    useNotifications,
+    useNotificationSync,
+} from '../lib/notifications';
+import { PageCacheSync } from '../lib/page-cache';
 import { Toaster } from '../lib/toast';
 import type { Notification, SharedProps } from '../types';
 
@@ -42,8 +48,10 @@ const notificationFilters = [
 export default function AppLayout({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
     const { auth, organizations, status } = page.props;
+    useNotificationSync();
     const errors = page.props.errors as Record<string, string> | undefined;
     const path = page.url.split('?')[0];
+    const pageNotifications = Array.isArray(page.props.items) ? (page.props.items as Notification[]) : [];
     const bootTargets = [
         ...navigation.map((item) => ({ href: item.href, label: item.label })),
         ...notificationFilters.map((href) => ({ href, label: 'Notifikasi' })),
@@ -51,13 +59,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             href: `/organizations/${organization.id}`,
             label: organization.name,
         })),
-        ...page.props.notifications.items
+        ...(page.props.notifications?.items ?? [])
+            .filter((notification) => notification.url)
+            .map((notification) => ({ href: notification.url, label: notification.title })),
+        ...pageNotifications
             .filter((notification) => notification.url)
             .map((notification) => ({ href: notification.url, label: notification.title })),
     ];
 
     return (
         <div className="relative flex h-dvh flex-col overflow-hidden bg-[#f6f7fb] text-slate-900 lg:block lg:h-auto lg:min-h-screen lg:overflow-visible">
+            <PageCacheSync />
             <BootSplash targets={bootTargets} />
             <Toaster />
 
@@ -137,9 +149,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <header className="sticky top-0 z-20 shrink-0 border-b border-slate-200 bg-white">
                     <div className="mx-auto flex h-12 w-full max-w-7xl items-center gap-3 px-4 sm:px-5 lg:h-14">
                         <Link href="/boards" className="flex items-center gap-2 lg:hidden">
-                            <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-                                <IconLogo className="size-5" />
-                            </span>
+                            <BrandMark className="w-8" />
                             <span className="text-sm font-bold tracking-tight">Cadent</span>
                         </Link>
 
@@ -207,9 +217,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 function Brand() {
     return (
         <Link href="/boards" prefetch={['mount', 'hover']} className="flex items-center gap-3 px-4 py-4">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                <IconLogo className="size-5" />
-            </span>
+            <BrandMark className="w-9" />
             <span>
                 <span className="block text-base font-bold tracking-tight text-slate-900">Cadent</span>
                 <span className="block text-[11px] font-medium text-slate-400">Ruang kerja tim</span>
@@ -259,21 +267,17 @@ function isActive(path: string, href: string): boolean {
 }
 
 function NotificationBell() {
-    const notifications = useNotificationSummary();
+    const items = useNotifications((state) => state.items);
+    const unread = useNotifications((state) => state.unread);
+    const { open: openNotification, markAllRead } = useNotificationActions();
     const [open, setOpen] = useState(false);
     const container = useRef<HTMLDivElement>(null);
-
-    // Seed the shared summary once, then let the query cache own it. Stale
-    // Inertia page props can no longer reset the badge.
-    useEffect(() => {
-        prefetchNotificationSummary();
-    }, []);
 
     // Warm every notification target as soon as the bell renders, so clicking
     // one (including links that open a specific card) navigates from cache.
     useEffect(() => {
-        notifications.items.forEach(prefetchNotification);
-    }, [notifications.items]);
+        items.forEach(prefetchNotification);
+    }, [items]);
 
     useEffect(() => {
         if (!open) return;
@@ -298,9 +302,9 @@ function NotificationBell() {
                 className="relative flex size-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
             >
                 <IconBell className="size-5" />
-                {notifications.unread > 0 && (
+                {unread > 0 && (
                     <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-bold text-white ring-2 ring-white">
-                        {notifications.unread > 9 ? '9+' : notifications.unread}
+                        {unread > 9 ? '9+' : unread}
                     </span>
                 )}
             </button>
@@ -309,10 +313,10 @@ function NotificationBell() {
                 <div className="absolute right-0 z-40 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                         <p className="text-sm font-semibold text-slate-900">Notifikasi</p>
-                        {notifications.unread > 0 && (
+                        {unread > 0 && (
                             <button
                                 type="button"
-                                onClick={markAllNotificationsRead}
+                                onClick={markAllRead}
                                 className="text-xs font-semibold text-emerald-600 transition hover:text-emerald-500"
                             >
                                 Tandai semua dibaca
@@ -321,18 +325,18 @@ function NotificationBell() {
                     </div>
 
                     <div className="max-h-80 overflow-y-auto">
-                        {notifications.items.length === 0 ? (
+                        {items.length === 0 ? (
                             <div className="px-4 py-10 text-center">
                                 <IconBell className="mx-auto size-7 text-slate-300" />
                                 <p className="mt-2 text-xs text-slate-500">Belum ada notifikasi.</p>
                             </div>
                         ) : (
-                            notifications.items.map((notification) => (
+                            items.map((notification) => (
                                 <NotificationRow
                                     key={notification.id}
                                     notification={notification}
-                                    read={isNotificationRead(notification, notifications)}
                                     onOpen={() => setOpen(false)}
+                                    openNotification={openNotification}
                                 />
                             ))
                         )}
@@ -354,13 +358,14 @@ function NotificationBell() {
 
 function NotificationRow({
     notification,
-    read,
     onOpen,
+    openNotification,
 }: {
     notification: Notification;
-    read: boolean;
     onOpen: () => void;
+    openNotification: (notification: Notification) => void;
 }) {
+    const read = useNotifications((state) => isNotificationRead(notification, state));
     const unread = !read;
 
     return (

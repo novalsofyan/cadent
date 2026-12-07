@@ -2,8 +2,7 @@ import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { isPrefetchable, normalizeUrl, prefetch } from '../lib/prefetch';
-import { IconAlert, IconCheck, IconLogo } from './Icons';
-import { Spinner, cn } from './ui';
+import { BrandMark } from './Brand';
 
 type BootStatus = 'pending' | 'loading' | 'done' | 'error';
 
@@ -170,10 +169,6 @@ export function startBoot(targets: BootTarget[]) {
     });
 }
 
-export function skipBoot() {
-    complete();
-}
-
 /**
  * Clear the one-per-document boot state after an auth change, so the next
  * signed-in session warms its own cache.
@@ -217,72 +212,21 @@ export function BootSplash({ targets }: { targets: BootTarget[] }) {
             aria-label="Menyiapkan ruang kerja"
             className="fixed inset-0 z-[70] flex items-center justify-center bg-white/95 px-6 backdrop-blur-sm"
         >
-            <div className="w-full max-w-sm">
-                <div className="flex items-center gap-3">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                        <IconLogo className="size-6" />
-                    </span>
-                    <div className="min-w-0">
-                        <p className="text-base font-bold tracking-tight text-slate-900">Cadent</p>
-                        <p className="text-xs text-slate-500">Menyiapkan ruang kerja…</p>
-                    </div>
+            <div className="w-full max-w-xs">
+                <div className="flex items-center justify-center">
+                    <BrandMark className="w-12" />
                 </div>
 
-                <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-slate-100">
                     <div
                         className="h-full rounded-full bg-emerald-500 transition-[width] duration-500 ease-out"
                         style={{ width: `${percent}%` }}
                     />
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-400">
-                    <span>
-                        {completed} dari {total} siap
-                    </span>
+                <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                    <span>Menyiapkan ruang kerja…</span>
                     <span>{percent}%</span>
                 </div>
-
-                <ul className="mt-4 space-y-1">
-                    {state.items.map((item) => (
-                        <li key={item.href} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs">
-                            <span className="flex size-4 shrink-0 items-center justify-center">
-                                {item.status === 'done' ? (
-                                    <IconCheck className="size-3.5 text-emerald-600" />
-                                ) : item.status === 'loading' ? (
-                                    <Spinner className="size-3.5 text-emerald-600" />
-                                ) : item.status === 'error' ? (
-                                    <IconAlert className="size-3.5 text-amber-500" />
-                                ) : (
-                                    <span className="size-2 rounded-full bg-slate-200" />
-                                )}
-                            </span>
-                            <span
-                                className={cn(
-                                    'truncate',
-                                    item.status === 'pending' ? 'text-slate-400' : 'text-slate-600',
-                                )}
-                            >
-                                {item.label}
-                            </span>
-                            <span className="ml-auto text-[10px] font-semibold tracking-wide text-slate-300 uppercase">
-                                {item.status === 'done'
-                                    ? 'Siap'
-                                    : item.status === 'loading'
-                                      ? 'Memuat'
-                                      : item.status === 'error'
-                                        ? 'Gagal'
-                                        : 'Menunggu'}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-
-                <button
-                    type="button"
-                    onClick={skipBoot}
-                    className="mt-6 w-full text-center text-xs font-semibold text-slate-400 transition hover:text-slate-600"
-                >
-                    Lewati
-                </button>
             </div>
         </div>
     );

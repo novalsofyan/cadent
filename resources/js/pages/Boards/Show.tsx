@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, MouseEvent } from 'react';
 
 import {
@@ -28,6 +28,7 @@ import {
     Modal,
     ProgressBar,
     Select,
+    Spinner,
     Textarea,
     cn,
     useConfirm,
@@ -799,97 +800,159 @@ function CardItem({
                     </div>
                 </div>
 
-                <IconGrip className="mt-0.5 hidden size-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 lg:block" />
+                {pending ? (
+                    <Spinner className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                ) : (
+                    <IconGrip className="mt-0.5 hidden size-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 lg:block" />
+                )}
             </div>
+
+            {pending && <p className="mt-2 pl-8 text-[11px] font-medium text-emerald-600">Menambahkan tugas…</p>}
         </article>
     );
 }
 
+type QueuedCard = {
+    id: number;
+    title: string;
+};
+
+// Inertia treats a new synchronous visit as an interruption of the previous
+// one, so card creates are serialized. The form and pending cards stay local,
+// letting the user queue several tasks while the backend catches up.
+let cardQueue: Promise<void> = Promise.resolve();
+
 function AddCard({ columnId }: { columnId: number }) {
     const [open, setOpen] = useState(false);
-    const form = useForm({ title: '' });
-    const { data, setData, processing, errors, reset } = form;
+    const [title, setTitle] = useState('');
+    const [queued, setQueued] = useState<QueuedCard[]>([]);
+    const mounted = useRef(true);
+
+    useEffect(
+        () => () => {
+            mounted.current = false;
+        },
+        [],
+    );
 
     function submit(event: FormEvent) {
         event.preventDefault();
 
-        const title = data.title.trim();
-        if (title !== '') {
-            const card: Card = {
-                id: temporaryID(),
-                board_column_id: columnId,
-                title,
-                description: '',
-                position: 0,
-                start_date: null,
-                due_date: null,
-                completed_at: null,
-                assignees: [],
-                dependencies: [],
-                comments: [],
-                comments_count: 0,
-            };
+        const value = title.trim();
+        if (value === '') return;
 
-            form.optimistic<ShowProps>((props) => ({ board: addCardToBoard(props.board, columnId, card) }));
-        }
+        const item: QueuedCard = { id: temporaryID(), title: value };
 
-        form.post(`/columns/${columnId}/cards`, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                reset();
-            },
-        });
-    }
+        setTitle('');
+        setOpen(false);
+        setQueued((current) => [...current, item]);
 
-    if (!open) {
-        return (
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="mt-1.5 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-slate-500 transition hover:bg-white hover:text-emerald-600"
-            >
-                <IconPlus className="size-4" />
-                Tambah tugas
-            </button>
-        );
+        cardQueue = cardQueue
+            .then(() => {
+                if (!mounted.current) return;
+
+                // The queued placeholder becomes the optimistic card the moment its
+                // request starts, so the spinner moves from the placeholder to the
+                // real card without a gap.
+                setQueued((current) => current.filter((pending) => pending.id !== item.id));
+
+                const card: Card = {
+                    id: item.id,
+                    board_column_id: columnId,
+                    title: item.title,
+                    description: '',
+                    position: 0,
+                    start_date: null,
+                    due_date: null,
+                    completed_at: null,
+                    assignees: [],
+                    dependencies: [],
+                    comments: [],
+                    comments_count: 0,
+                };
+
+                return new Promise<void>((resolve) => {
+                    router
+                        .optimistic<ShowProps>((props) => ({ board: addCardToBoard(props.board, columnId, card) }))
+                        .post(
+                            `/columns/${columnId}/cards`,
+                            { title: item.title },
+                            {
+                                preserveScroll: true,
+                                preserveState: true,
+                                onFinish: () => resolve(),
+                            },
+                        );
+                });
+            })
+            .catch(() => undefined);
     }
 
     return (
-        <form onSubmit={submit} className="mt-2 space-y-2 rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
-            <Textarea
-                autoFocus
-                rows={2}
-                value={data.title}
-                onChange={(event) => setData('title', event.target.value)}
-                onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                        reset();
-                        setOpen(false);
-                    }
-                }}
-                placeholder="Judul tugas…"
-                className="border-0 px-1 py-1 text-sm shadow-none focus:ring-0"
-            />
-            {errors.title && <p className="px-1 text-xs text-rose-600">{errors.title}</p>}
+        <>
+            {queued.map((item) => (
+                <PendingCard key={item.id} title={item.title} />
+            ))}
 
-            <div className="flex items-center gap-2">
-                <Button type="submit" disabled={processing}>
-                    Tambah
-                </Button>
-                <Button
+            {!open ? (
+                <button
                     type="button"
-                    variant="ghost"
-
-                    onClick={() => {
-                        reset();
-                        setOpen(false);
-                    }}
+                    onClick={() => setOpen(true)}
+                    className="mt-1.5 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-slate-500 transition hover:bg-white hover:text-emerald-600"
                 >
-                    Batal
-                </Button>
+                    <IconPlus className="size-4" />
+                    Tambah tugas
+                </button>
+            ) : (
+                <form
+                    onSubmit={submit}
+                    className="mt-2 space-y-2 rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200"
+                >
+                    <Textarea
+                        autoFocus
+                        rows={2}
+                        value={title}
+                        onChange={(event) => setTitle(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Escape') {
+                                setTitle('');
+                                setOpen(false);
+                            }
+                        }}
+                        placeholder="Judul tugas…"
+                        className="border-0 px-1 py-1 text-sm shadow-none focus:ring-0"
+                    />
+
+                    <div className="flex items-center gap-2">
+                        <Button type="submit">Tambah</Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                                setTitle('');
+                                setOpen(false);
+                            }}
+                        >
+                            Batal
+                        </Button>
+                    </div>
+                </form>
+            )}
+        </>
+    );
+}
+
+function PendingCard({ title }: { title: string }) {
+    return (
+        <article aria-busy="true" className="mt-1.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="flex items-start gap-2.5">
+                <Spinner className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+                <div className="min-w-0 flex-1">
+                    <h3 className="text-sm leading-snug font-semibold text-slate-900">{title}</h3>
+                    <p className="mt-1 text-[11px] font-medium text-emerald-600">Menambahkan tugas…</p>
+                </div>
             </div>
-        </form>
+        </article>
     );
 }
 

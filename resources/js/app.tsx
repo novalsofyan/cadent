@@ -1,11 +1,11 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
-import { QueryClientProvider } from '@tanstack/react-query';
 
 import { resetBoot } from './components/BootSplash';
-import { reloadInBackground, startPrefetchLifecycle } from './lib/prefetch';
-import { getQueryClient } from './lib/query';
+import { NotificationProvider } from './lib/notifications';
+import { clearPageCache, startPageCache } from './lib/page-cache';
 import { startMutationToasts } from './lib/toast';
+import type { SharedProps } from './types';
 
 let lastVisit = { method: 'get', path: '' };
 
@@ -18,37 +18,21 @@ router.on('start', (...args: unknown[]) => {
 });
 
 router.on('success', () => {
-    // Cached pages stay warm until the browser is refreshed, so navigation and
-    // mutations never pay for a refetch. The only exception is an auth change:
-    // another account must never see the previous session's cached pages.
+    // Cached pages stay warm until the browser is refreshed. The only exception
+    // is an auth change: another account must never see the previous session's
+    // cached pages.
     if (lastVisit.method !== 'get' && (lastVisit.path === '/logout' || lastVisit.path === '/login')) {
         router.flushAll();
+        clearPageCache();
         resetBoot();
     }
 });
 
-let refreshAfterOptimistic = false;
-
-router.on('navigate', () => {
-    // An optimistic visit that is still in flight can replay its old page props
-    // onto the page we just navigated to. Refetch once it settles, silently:
-    // the user keeps the already-painted page instead of a loading state.
-    if (router.hasPendingOptimistic()) {
-        refreshAfterOptimistic = true;
-    }
-});
-
-router.on('finish', () => {
-    if (!refreshAfterOptimistic || router.hasPendingOptimistic()) return;
-
-    refreshAfterOptimistic = false;
-    reloadInBackground();
-});
-
-startPrefetchLifecycle();
+startPageCache();
 startMutationToasts();
 
 void createInertiaApp({
+    pages: { path: './pages', lazy: false },
     serverHead: true,
     title: (title) => {
         // The server already renders "Halaman - Cadent" via the framework's
@@ -79,5 +63,13 @@ void createInertiaApp({
             showProgress: options.optimistic ? false : options.showProgress,
         }),
     },
-    withApp: (app) => <QueryClientProvider client={getQueryClient()}>{app}</QueryClientProvider>,
+    withApp: (app, { page }) => {
+        const props = page.props as unknown as SharedProps;
+
+        return (
+            <NotificationProvider userID={props.auth?.user?.id ?? null} summary={props.notifications}>
+                {app}
+            </NotificationProvider>
+        );
+    },
 });

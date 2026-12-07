@@ -32,7 +32,6 @@ import {
 } from 'lucide-react';
 
 export const IconActivity = Activity;
-export const IconLogo = Kanban;
 export const IconBoard = Kanban;
 export const IconBuilding = Building2;
 export const IconBell = Bell;

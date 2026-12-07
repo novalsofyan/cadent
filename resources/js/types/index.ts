@@ -132,7 +132,7 @@ export interface SharedProps {
     auth: {
         user: User | null;
     };
-    notifications: NotificationSummary;
+    notifications?: NotificationSummary;
     organizations: Organization[];
     [key: string]: unknown;
 }

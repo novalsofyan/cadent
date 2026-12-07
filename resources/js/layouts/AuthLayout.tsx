@@ -1,7 +1,8 @@
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import { IconCheckCircle, IconLogo, IconSparkles } from '../components/Icons';
+import { BrandMark } from '../components/Brand';
+import { IconCheckCircle, IconSparkles } from '../components/Icons';
 import { Toaster } from '../lib/toast';
 
 const highlights = [
@@ -26,9 +27,7 @@ export default function AuthLayout({
             <div className="relative mx-auto grid min-h-full w-full max-w-6xl items-center gap-10 px-5 py-6 sm:px-8 lg:min-h-screen lg:grid-cols-2 lg:gap-16 lg:py-10">
                 <section className="hidden lg:block">
                     <Link href="/" className="inline-flex items-center gap-3">
-                        <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                            <IconLogo className="size-6" />
-                        </span>
+                        <BrandMark className="w-9" />
                         <span className="text-lg font-bold tracking-tight">Cadent</span>
                     </Link>
 
@@ -59,9 +58,7 @@ export default function AuthLayout({
 
                 <section className="mx-auto w-full max-w-md">
                     <Link href="/" className="mb-6 inline-flex items-center gap-3 lg:hidden">
-                        <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                            <IconLogo className="size-5" />
-                        </span>
+                        <BrandMark className="w-8" />
                         <span className="text-base font-bold tracking-tight">Cadent</span>
                     </Link>
 

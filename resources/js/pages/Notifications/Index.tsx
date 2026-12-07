@@ -5,8 +5,12 @@ import { IconBell, IconCheck } from '../../components/Icons';
 import { EmptyState, cn } from '../../components/ui';
 import AppLayout, { NotificationIcon } from '../../layouts/AppLayout';
 import { timeAgo } from '../../lib/format';
-import { markAllNotificationsRead, openNotification, prefetchNotification } from '../../lib/notifications';
-import { isNotificationRead, useNotificationSummary } from '../../lib/query';
+import {
+    isNotificationRead,
+    prefetchNotification,
+    useNotificationActions,
+    useNotifications,
+} from '../../lib/notifications';
 import type { Notification } from '../../types';
 
 const filters = [
@@ -22,9 +26,14 @@ type NotificationFilter = (typeof filters)[number]['value'];
 type IndexProps = { items: Notification[]; unread: number; filter: NotificationFilter };
 
 export default function Index({ items, filter }: IndexProps) {
-    const summary = useNotificationSummary();
-    const unreadItems = items.filter((notification) => !isNotificationRead(notification, summary));
-    const readItems = items.filter((notification) => isNotificationRead(notification, summary));
+    const summary = useNotifications((state) => state);
+    const { markAllRead } = useNotificationActions();
+    // The unread filter is a server-side snapshot. Drop items that became read
+    // locally so the view stays consistent without refetching the page.
+    const visibleItems =
+        filter === 'unread' ? items.filter((notification) => !isNotificationRead(notification, summary)) : items;
+    const unreadItems = visibleItems.filter((notification) => !isNotificationRead(notification, summary));
+    const readItems = visibleItems.filter((notification) => isNotificationRead(notification, summary));
 
     // The list is already loaded; fetch each target page in the background so
     // opening a notification (and its card) is instant.
@@ -55,7 +64,7 @@ export default function Index({ items, filter }: IndexProps) {
                 {summary.unread > 0 && (
                     <button
                         type="button"
-                        onClick={markAllNotificationsRead}
+                        onClick={markAllRead}
                         className="inline-flex shrink-0 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                     >
                         <IconCheck className="size-4" />
@@ -97,7 +106,7 @@ export default function Index({ items, filter }: IndexProps) {
                 })}
             </div>
 
-            {items.length === 0 ? (
+            {visibleItems.length === 0 ? (
                 <div className="mt-6">
                     <EmptyState
                         icon={<IconBell className="size-6" />}
@@ -143,12 +152,13 @@ export default function Index({ items, filter }: IndexProps) {
 }
 
 function NotificationItem({ notification, read }: { notification: Notification; read: boolean }) {
+    const { open } = useNotificationActions();
     const unread = !read;
 
     return (
         <button
             type="button"
-            onClick={() => openNotification(notification)}
+            onClick={() => open(notification)}
             onMouseEnter={() => prefetchNotification(notification)}
             onFocus={() => prefetchNotification(notification)}
             className={cn(
