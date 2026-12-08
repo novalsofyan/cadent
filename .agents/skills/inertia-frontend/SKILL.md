@@ -34,6 +34,7 @@ Put reusable components in `resources/js/components/`, layouts in `resources/js/
 - Prefer Inertia's `<Form>` component from `@inertiajs/react` for form submissions (it handles CSRF, validation errors, `processing`, and resets cleanly). Use `useForm` only when you need programmatic control, and never submit raw `<form>` elements without Inertia.
 - Always handle the initial `undefined` state with a loading or skeleton state when rendering deferred props.
 - Configure Tailwind CSS v4 theme tokens in `resources/css/app.css` with `@import "tailwindcss";` and `@theme` (do not create a `tailwind.config.js`). Avoid deprecated v3 utilities (`bg-opacity-*` → `bg-blue-500/50`, `flex-shrink-*` → `shrink-*`, `flex-grow-*` → `grow-*`), prefer `gap-*` over margins for spacing between siblings, and match existing `dark:` variants if the app supports dark mode.
+- Always write canonical Tailwind classes: prefer the shortest equivalent the design system understands (e.g. `z-70` not `z-[70]`, `w-88` not `w-[22rem]`, `aspect-780/713` not `aspect-[780/713]`). Run `npm run tailwind:fix` (or `npm run check:fix`) after editing classes; `npm run tailwind:check` lists anything non-canonical.
 - If SSR is enabled, keep initial server and client renders identical—pass timestamps, locale, or random values from Go props, or initialize browser-only state inside `useEffect`.
 - If frontend changes aren't appearing or you hit a Vite manifest error, run `npm run build` (or ensure `npm run dev` is running).
 
@@ -41,7 +42,10 @@ Put reusable components in `resources/js/components/`, layouts in `resources/js/
 
 ```sh
 npm run types:check   # TypeScript typecheck (tsc --noEmit)
-npm run check         # Vite Plus lint/format check
+npm run check         # Vite Plus lint/format + Tailwind canonical-class check
+npm run check:fix     # Auto-fix Vite Plus issues and canonicalize Tailwind classes
+npm run tailwind:check # List non-canonical Tailwind classes only
+npm run tailwind:fix  # Rewrite non-canonical Tailwind classes in place
 npm run build         # Production frontend build
 npm run build:ssr     # Production client + SSR build
 ```

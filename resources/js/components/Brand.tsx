@@ -8,7 +8,7 @@ import { cn } from './ui';
  */
 export function BrandMark({ className }: { className?: string }) {
     return (
-        <span className={cn('relative block aspect-[780/713] overflow-hidden', className)}>
+        <span className={cn('relative block aspect-780/713 overflow-hidden', className)}>
             <img
                 src={mark}
                 alt=""

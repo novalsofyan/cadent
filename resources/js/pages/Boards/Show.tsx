@@ -408,7 +408,7 @@ function SaveErrorToast({
     return (
         <div
             role="alert"
-            className="fixed inset-x-4 bottom-20 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-xl border border-rose-200 bg-white p-3 shadow-lg sm:right-6 sm:bottom-6 sm:left-auto sm:mx-0"
+            className="fixed inset-x-4 bottom-20 z-60 mx-auto flex max-w-md items-start gap-3 rounded-xl border border-rose-200 bg-white p-3 shadow-lg sm:right-6 sm:bottom-6 sm:left-auto sm:mx-0"
         >
             <IconAlert className="mt-0.5 size-5 shrink-0 text-rose-600" />
             <div className="min-w-0 flex-1">

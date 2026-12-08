@@ -195,7 +195,7 @@ export function Toaster() {
     return (
         <div
             aria-live="polite"
-            className="pointer-events-none fixed inset-x-4 bottom-20 z-[80] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end"
+            className="pointer-events-none fixed inset-x-4 bottom-20 z-80 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end"
         >
             {state.map((item) => (
                 <div

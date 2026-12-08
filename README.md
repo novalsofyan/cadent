@@ -45,7 +45,9 @@ go test ./...          # tes
 go vet ./...           # vet
 gofmt -w .             # format Go
 npm run types:check    # typecheck frontend
-npm run check          # lint frontend
+npm run check          # lint frontend + cek class Tailwind kanonik
+npm run check:fix      # auto-fix lint + rapikan class Tailwind
+npm run tailwind:fix   # rapikan class Tailwind saja
 npm run build          # build aset produksi
 ```
 

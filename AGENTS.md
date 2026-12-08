@@ -5,15 +5,15 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 ## Project Layout
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
-- `routes/` — Route definitions (`web.go`, `api.go`, `channels.go`).
+- `routes/` — Route definitions (`web.go`, `api.go`).
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models (and `CurrentUser`).
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
 - `commands/` — Console commands and scheduled tasks.
 - `jobs/` — Queued jobs.
-- `events/` & `listeners/` — Application events and listeners.
 - `database/` — Migrations, seeders, and factories.
 - `resources/js/pages/` — Inertia React page components.
+- `scripts/` — Repository tooling (Tailwind canonical-class check/fix).
 - `tests/feature/` — Feature and direct component tests using `tests.New(t)`.
 
 ## Commands
@@ -23,7 +23,8 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Vet Go: `go vet ./...`
 - Format Go: `gofmt -w .`
 - Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npm run check:fix`
+- Lint/format frontend (includes Tailwind canonical-class check): `npm run check` / `npm run check:fix`
+- Tailwind canonical classes only: `npm run tailwind:check` / `npm run tailwind:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
 ## Conventions
@@ -33,6 +34,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Keep handlers lean and resource-oriented, using standard CRUD actions (`Index`, `Show`, `Create`, `Store`, `Edit`, `Update`, `Destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler package rather than adding custom verb functions to an existing resource.
 - Write expressive, direct, idiomatic Go. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+- Write canonical Tailwind v4 classes (e.g. `z-70` not `z-[70]`, `w-88` not `w-[22rem]`, `aspect-780/713` not `aspect-[780/713]`). After editing `resources/js/` or `resources/views/`, run `npm run check:fix` (or `npm run tailwind:fix`); `npm run check` enforces it and fails on non-canonical classes.
 
 ## Skills
 

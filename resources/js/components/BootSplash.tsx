@@ -210,7 +210,7 @@ export function BootSplash({ targets }: { targets: BootTarget[] }) {
             role="status"
             aria-live="polite"
             aria-label="Menyiapkan ruang kerja"
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-white/95 px-6 backdrop-blur-sm"
+            className="fixed inset-0 z-70 flex items-center justify-center bg-white/95 px-6 backdrop-blur-sm"
         >
             <div className="w-full max-w-xs">
                 <div className="flex items-center justify-center">
