@@ -12,17 +12,6 @@ export function formatDate(value: string | null): string {
     }).format(parseDate(value));
 }
 
-export function formatLongDate(value: string | null): string {
-    if (!value) return '—';
-
-    return new Intl.DateTimeFormat('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    }).format(parseDate(value));
-}
-
 export function daysUntil(value: string): number {
     const today = new Date();
     today.setHours(0, 0, 0, 0);

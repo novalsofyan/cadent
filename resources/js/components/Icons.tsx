@@ -10,14 +10,11 @@ import {
     ChevronRight,
     Circle,
     Clock,
-    Flag,
     GripVertical,
-    Inbox,
     Kanban,
     Lock,
     LogOut,
     Mail,
-    Menu,
     MessageSquare,
     Plus,
     Search,
@@ -58,6 +55,3 @@ export const IconSend = Send;
 export const IconGrip = GripVertical;
 export const IconMail = Mail;
 export const IconShield = Shield;
-export const IconMenu = Menu;
-export const IconInbox = Inbox;
-export const IconFlag = Flag;

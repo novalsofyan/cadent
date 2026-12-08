@@ -18,7 +18,6 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/jobs"
-	"app/listeners"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -28,10 +27,9 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Health:   "/up",
+			Web:    routes.Web,
+			API:    routes.API,
+			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Replace(middleware.TrustHosts{Hosts: []string{"*"}})
@@ -57,10 +55,8 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 
-		Commands:  commands.All,
-		Schedule:  commands.Schedule,
-		Listeners: listeners.All,
-		Jobs:      jobs.All,
+		Schedule: commands.Schedule,
+		Jobs:     jobs.All,
 
 		Services: laravel.BuildServices(services.New),
 	}
