@@ -49,7 +49,3 @@ export function markPageWarm(href: string) {
 export function clearWarmPages() {
     warmed.clear();
 }
-
-export function prefetchMany(hrefs: Iterable<string>) {
-    for (const href of hrefs) prefetch(href);
-}

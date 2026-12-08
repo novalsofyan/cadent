@@ -32,10 +32,6 @@ export function rememberPage(page: CachedPage) {
     markPageWarm(page.url);
 }
 
-export function cachedPage(href: string | URL): CachedPage | null {
-    return pages.get(normalizeUrl(href)) ?? null;
-}
-
 export function clearPageCache() {
     pages.clear();
     clearWarmPages();
